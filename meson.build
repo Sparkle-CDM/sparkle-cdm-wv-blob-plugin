@@ -51,4 +51,8 @@ dependencies = [
   dependency('gstreamer-video-1.0'),
 ]
 
-shared_library('sparkle-cdm-widevine-blob', sources, dependencies: dependencies, install: true)
+shared_library('sparkle-cdm-widevine-blob',
+  sources,
+  dependencies: dependencies,
+  install_dir: get_option('prefix') / get_option('libdir') / 'sparkle-cdm',
+  install: true)
