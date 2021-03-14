@@ -53,7 +53,7 @@ static GstStaticPadTemplate srcTemplate = GST_STATIC_PAD_TEMPLATE(
 G_DEFINE_TYPE_WITH_CODE(SparkleDecryptor, spkl_decryptor,
                         GST_TYPE_BASE_TRANSFORM,
                         GST_DEBUG_CATEGORY_INIT(spkl_decryptor_debug_category,
-                            "spkldecryptor", 0,
+                            "sprkldecryptor", 0,
                             "Sparkle decryptor"););
 
 static void spkl_decryptor_init(SparkleDecryptor* self)
