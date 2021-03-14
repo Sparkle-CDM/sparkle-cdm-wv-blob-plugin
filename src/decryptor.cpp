@@ -42,6 +42,12 @@ static GstStaticPadTemplate sinkTemplate = GST_STATIC_PAD_TEMPLATE(
         "application/x-cenc, original-media-type=(string)video/x-vp9, "
         "protection-system=(string)" WIDEVINE_UUID ";"
         "application/x-cenc, original-media-type=(string)audio/mpeg, "
+        "protection-system=(string)" WIDEVINE_UUID ";"
+        "application/x-cbcs, original-media-type=(string)video/x-h264, "
+        "protection-system=(string)" WIDEVINE_UUID ";"
+        "application/x-cbcs, original-media-type=(string)video/x-vp9, "
+        "protection-system=(string)" WIDEVINE_UUID ";"
+        "application/x-cbcs, original-media-type=(string)audio/mpeg, "
         "protection-system=(string)" WIDEVINE_UUID ";"));
 
 static GstStaticPadTemplate srcTemplate = GST_STATIC_PAD_TEMPLATE(
@@ -75,7 +81,7 @@ static gboolean proposeAllocation(GstBaseTransform*, GstQuery*, GstQuery*)
 }
 
 static GstStructure* preferredFormat(SparkleDecryptor* self,
-    GstStructure* structure)
+    GstStructure* structure, const char* encryptionScheme)
 {
     if (!self->decoder)
         return nullptr;
@@ -91,12 +97,12 @@ static GstStructure* preferredFormat(SparkleDecryptor* self,
                 "processing encrypted %s frames, ask CDMInstance to "
                 "setup decode units",
                 formatName);
-            return self->decoder->preferredFormat(structure);
+            return self->decoder->preferredFormat(structure, encryptionScheme);
         } else
             return nullptr;
     }
 
-    return self->decoder->preferredFormat(structure);
+    return self->decoder->preferredFormat(structure, encryptionScheme);
 }
 
 static GstCaps* transformCaps(GstBaseTransform* base, GstPadDirection direction,
@@ -115,6 +121,7 @@ static GstCaps* transformCaps(GstBaseTransform* base, GstPadDirection direction,
     unsigned size = gst_caps_get_size(caps);
     for (unsigned i = 0; i < size; ++i) {
         GstStructure* incomingStructure = gst_caps_get_structure(caps, i);
+        const char* encryptionScheme = gst_structure_get_name(incomingStructure);
         g_autoptr(GstStructure) outgoingStructure = nullptr;
 
         if (direction == GST_PAD_SINK) {
@@ -131,7 +138,7 @@ static GstCaps* transformCaps(GstBaseTransform* base, GstPadDirection direction,
                 "original-media-type", "encryption-algorithm",
                 "encoding-scope", "cipher-mode", nullptr);
 
-            GstStructure* format = preferredFormat(self, outgoingStructure);
+            GstStructure* format = preferredFormat(self, outgoingStructure, encryptionScheme);
             GST_DEBUG_OBJECT(self,
                 "outgoingStructure: %" GST_PTR_FORMAT
                 " preferred: %" GST_PTR_FORMAT,
@@ -153,7 +160,7 @@ static GstCaps* transformCaps(GstBaseTransform* base, GstPadDirection direction,
                 WIDEVINE_UUID, "original-media-type", G_TYPE_STRING,
                 gst_structure_get_name(incomingStructure), nullptr);
 
-            gst_structure_set_name(outgoingStructure, "application/x-cenc");
+            gst_structure_set_name(outgoingStructure, encryptionScheme);
         }
 
         bool duplicate = false;
@@ -281,7 +288,16 @@ static GstFlowReturn transformInPlace(GstBaseTransform* base,
     auto* sinkPad = GST_BASE_TRANSFORM_SINK_PAD(self);
     g_autoptr(GstCaps) inputCaps = gst_pad_get_current_caps(sinkPad);
     auto* structure = gst_caps_get_structure(outputCaps, 0);
-    auto* mediaType = gst_structure_get_name(structure);
+    const char* mediaType = gst_structure_get_name(structure);
+
+    unsigned cryptByteBlock = 0;
+    unsigned skipByteBlock = 0;
+    const char* encryptionScheme = gst_structure_get_name(protectionMeta->info);
+
+    if (g_str_equal(encryptionScheme, "application/x-cbcs")) {
+        gst_structure_get_uint(protectionMeta->info, "crypt_byte_block", &cryptByteBlock);
+        gst_structure_get_uint(protectionMeta->info, "skip_byte_block", &skipByteBlock);
+    }
 
     // The CDM instance needs to be negotiated before we can begin decryption.
     if (!self->decoder || !self->decoder->provisioned(keyIDBuffer)) {
@@ -299,11 +315,11 @@ static GstFlowReturn transformInPlace(GstBaseTransform* base,
     // FIXME: decryptAndDecode audio doesn't work properly.
     if (g_str_equal(mediaType, "video/x-raw") || g_str_equal(mediaType, "audio/x-raw")) {
         self->decoder->decryptAndDecode(inputCaps, keyIDBuffer, ivBuffer, buffer,
-            subSampleCount, subSamplesBuffer);
+                                        subSampleCount, subSamplesBuffer, cryptByteBlock, skipByteBlock);
         result = true;
     } else
         result = self->decoder->decrypt(inputCaps, keyIDBuffer, ivBuffer, buffer,
-            subSampleCount, subSamplesBuffer);
+            subSampleCount, subSamplesBuffer, cryptByteBlock, skipByteBlock);
 
     g_mutex_unlock(&self->cdmAttachmentMutex);
 
@@ -342,7 +358,8 @@ static gboolean sinkEventHandler(GstBaseTransform* trans, GstEvent* event)
         auto* srcPad = GST_BASE_TRANSFORM_SRC_PAD(self);
         g_autoptr(GstCaps) outputCaps = gst_pad_get_current_caps(srcPad);
         auto* structure = gst_caps_get_structure(outputCaps, 0);
-        self->decoder->resetDecoder(gst_structure_get_name(structure));
+        if (self->decoder)
+            self->decoder->resetDecoder(gst_structure_get_name(structure));
         break;
     }
     case GST_EVENT_CUSTOM_DOWNSTREAM_OOB: {

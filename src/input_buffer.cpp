@@ -31,7 +31,7 @@
 
 InputBufferHolder::InputBufferHolder(GstBuffer* keyID, GstBuffer* ivBuffer,
     GstBuffer* buffer, unsigned subSampleCount,
-    GstBuffer* subSamplesBuffer)
+    GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock)
 {
     m_subSamples = nullptr;
     m_keyID = gst_buffer_ref(keyID);
@@ -116,6 +116,11 @@ InputBufferHolder::InputBufferHolder(GstBuffer* keyID, GstBuffer* ivBuffer,
             sampleIndex++;
         }
         gst_byte_reader_free(reader);
+        m_inputBuffer2.encryption_scheme = cdm::EncryptionScheme::kCenc;
+    } else {
+        m_inputBuffer2.encryption_scheme = cdm::EncryptionScheme::kCbcs;
+        m_inputBuffer2.pattern.crypt_byte_block = cryptByteBlock;
+        m_inputBuffer2.pattern.skip_byte_block = skipByteBlock;
     }
 
     m_inputBuffer2.data = m_bufferMap.data;
@@ -124,8 +129,6 @@ InputBufferHolder::InputBufferHolder(GstBuffer* keyID, GstBuffer* ivBuffer,
     m_inputBuffer2.key_id_size = m_keyIDMap.size;
     m_inputBuffer2.iv = m_ivMap.data;
     m_inputBuffer2.iv_size = m_ivMap.size;
-    // FIXME: Get encryption scheme from protection event.
-    m_inputBuffer2.encryption_scheme = cdm::EncryptionScheme::kCenc;
     m_inputBuffer2.subsamples = m_subSamples;
     m_inputBuffer2.num_subsamples = subSampleCount;
     m_inputBuffer2.timestamp = GST_TIME_AS_USECONDS(GST_BUFFER_PTS(buffer));

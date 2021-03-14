@@ -38,29 +38,29 @@ public:
     Decoder() = default;
     ~Decoder() = default;
 
-    GstStructure* preferredFormat(GstStructure*);
-    bool ensureAudioDecoderInitialized(const GstStructure*);
-    bool ensureVideoDecoderInitialized(const GstStructure*);
+    GstStructure* preferredFormat(GstStructure*, const char*);
+    bool ensureAudioDecoderInitialized(const GstStructure*, const char*);
+    bool ensureVideoDecoderInitialized(const GstStructure*, const char*);
     void resetDecoder(const char* mediaType);
 
     bool provisioned(GstBuffer* keyIDBuffer) const;
 
     bool decrypt(GstCaps*, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer,
         GstBuffer* buffer, unsigned subSampleCount,
-        GstBuffer* subSamplesBuffer);
+        GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock);
     bool decryptAndDecode(GstCaps*, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer,
         GstBuffer* buffer, unsigned subSampleCount,
-        GstBuffer* subSamplesBuffer);
+        GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock);
 
 private:
     bool decryptAndDecodeSamples(GstCaps* caps, GstBuffer* keyIDBuffer,
         GstBuffer* ivBuffer, GstBuffer* buffer,
         unsigned subSampleCount,
-        GstBuffer* subSamplesBuffer);
+        GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock);
     bool decryptAndDecodeFrame(GstCaps*, GstBuffer* keyIDBuffer,
         GstBuffer* ivBuffer, GstBuffer* buffer,
         unsigned subSampleCount,
-        GstBuffer* subSamplesBuffer);
+        GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock);
 
     cdm::ContentDecryptionModule_10* m_cdm10{ nullptr };
     bool m_prerolled;
