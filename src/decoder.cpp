@@ -284,7 +284,7 @@ bool Decoder::ensureVideoDecoderInitialized(const GstStructure* structure, const
     cdm::VideoDecoderConfig_2 videoDecoderConfig;
     videoDecoderConfig.format = cdm::VideoFormat::kI420;
     if (g_str_equal(encryptionScheme, "application/x-cenc"))
-      videoDecoderConfig.encryption_scheme = cdm::EncryptionScheme::kCenc;
+        videoDecoderConfig.encryption_scheme = cdm::EncryptionScheme::kCenc;
     else if (g_str_equal(encryptionScheme, "application/x-cbcs"))
         videoDecoderConfig.encryption_scheme = cdm::EncryptionScheme::kCbcs;
 
