@@ -492,19 +492,19 @@ void OpenCDMSystem::SendPlatformChallenge(const char* serviceId,
 void OpenCDMSystem::EnableOutputProtection(uint32_t desiredProtectionMask)
 {
     TRACE_MARKER;
-    m_outputProtectionMask = desiredProtectionMask;
+    *m_outputProtectionMask = desiredProtectionMask;
     QueryOutputProtectionStatus();
 }
 
 void OpenCDMSystem::QueryOutputProtectionStatus()
 {
     TRACE_MARKER;
-    g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&s_mutex);
-    UNUSED_PARAM(locker);
-
-    if (m_cdm10)
-        m_cdm10->OnQueryOutputProtectionStatus(
-            cdm::kQuerySucceeded, cdm::kLinkTypeInternal, m_outputProtectionMask);
+    if (m_cdm10) {
+        if (m_outputProtectionMask)
+            m_cdm10->OnQueryOutputProtectionStatus(cdm::kQuerySucceeded, cdm::kLinkTypeHDMI, *m_outputProtectionMask);
+        else
+            m_cdm10->OnQueryOutputProtectionStatus(cdm::kQueryFailed, cdm::kLinkTypeHDMI, 0);
+    }
 }
 
 void OpenCDMSystem::OnDeferredInitializationDone(cdm::StreamType streamType,

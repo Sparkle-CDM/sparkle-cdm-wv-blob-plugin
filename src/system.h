@@ -201,6 +201,6 @@ struct OpenCDMSystem : public cdm::Host_10 {
 private:
     cdm::ContentDecryptionModule_10* m_cdm10{ nullptr };
     cdm::Buffer* m_buffer{ nullptr };
-    uint32_t m_outputProtectionMask;
+    optional<uint32_t> m_outputProtectionMask;
     uint16_t m_timerId{ 0 };
 };
