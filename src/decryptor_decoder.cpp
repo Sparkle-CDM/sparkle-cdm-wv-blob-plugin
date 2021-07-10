@@ -54,7 +54,7 @@ static void exposePad(SparkleDecryptorDecoder* self, GstPad* pad)
 
 static void spkl_decryptor_decoder_init(SparkleDecryptorDecoder* self)
 {
-    self->decryptor = gst_element_factory_make("sprklwvdecryptor", nullptr);
+    self->decryptor = gst_element_factory_make("sprklwvblobdecryptor", nullptr);
     gst_bin_add(GST_BIN_CAST(self), self->decryptor);
 
     self->ghostSrcPad = gst_ghost_pad_new_no_target_from_template(

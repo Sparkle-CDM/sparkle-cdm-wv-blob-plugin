@@ -93,10 +93,14 @@ static const gchar* loadLibrary()
 {
     GST_DEBUG_CATEGORY_INIT(sparkle_debug_category, "sprklwvblob", 0,
         "Sparkle-CDM Widevine blob");
-    gst_element_register(nullptr, "sprklwvdecryptor", GST_RANK_PRIMARY + 399,
-        SPKL_TYPE_DECRYPTOR);
-    gst_element_register(nullptr, "sprklwvdecryptordec", GST_RANK_PRIMARY + 400,
-        SPKL_TYPE_DECRYPTOR_DECODER);
+
+    if (g_str_has_suffix(g_get_prgname(), "WebProcess")) {
+        gst_element_register(nullptr, "sprklwvblobdecryptor", GST_RANK_PRIMARY + 399,
+            SPKL_TYPE_BLOB_DECRYPTOR);
+        gst_element_register(nullptr, "sprklwvblobdecryptordec", GST_RANK_PRIMARY + 400,
+            SPKL_TYPE_BLOB_DECRYPTOR_DECODER);
+    }
+
     g_mutex_init(&s_mutex);
 
     g_autofree gchar* base = g_build_filename(g_get_user_cache_dir(), "widevine", nullptr);
