@@ -163,60 +163,6 @@ GstStructure* Decoder::preferredFormat(GstStructure* structure, const char* encr
     return nullptr;
 }
 
-static GstBuffer* convertESDSAudioSpecificConfigToADTS(
-    const GstStructure* structure)
-{
-    GstBuffer* audioConfiguration;
-    int channels, rate;
-    gst_structure_get(structure, "codec_data", GST_TYPE_BUFFER,
-        &audioConfiguration, "channels", G_TYPE_INT, &channels,
-        "rate", G_TYPE_INT, &rate, nullptr);
-    if (!audioConfiguration) {
-        GST_WARNING("No codec_data");
-        return nullptr;
-    }
-
-    GstMapInfo mapInfo = GST_MAP_INFO_INIT;
-    gst_buffer_map(audioConfiguration, &mapInfo, GST_MAP_READ);
-
-    GstByteWriter* writer = gst_byte_writer_new();
-
-    const char* profileString = gst_codec_utils_aac_get_profile(mapInfo.data, mapInfo.size);
-    int8_t profile = 0;
-    if (!strcmp(profileString, "main")) {
-        profile = 1;
-    } else if (!strcmp(profileString, "lc")) {
-        profile = 2;
-    } else if (!strcmp(profileString, "ssr")) {
-        profile = 3;
-    } else if (!strcmp(profileString, "ltp")) {
-        profile = 4;
-    } else {
-        GST_WARNING("Unsupported AAC profile: %s", profileString);
-        gst_buffer_unmap(audioConfiguration, &mapInfo);
-        gst_byte_writer_free(writer);
-        return nullptr;
-    }
-
-    int8_t frequencyIndex = gst_codec_utils_aac_get_index_from_sample_rate(rate);
-    GST_DEBUG("profile: %d, frequencyIndex: %d, channels: %d, rate: %d", profile,
-        frequencyIndex, channels, rate);
-
-#if 0
-    static guint8 adtsHeader[7] = { 0xff, 0xf1, 0x00, 0x00, 0x00, 0x00, 0xfc };
-    uint16_t channelCount = static_cast<uint16_t>(channels);
-    // FIXME: write proper ADTS header to the writer. See also:
-    // https://searchfox.org/mozilla-central/source/dom/media/platforms/agnostic/bytestreams/Adts.cpp
-    // You can find out what the bit format is for ADTS headers here,
-    // https://wiki.multimedia.cx/index.php/ADTS
-
-    gst_byte_writer_put_data(writer, adtsHeader, 7);
-#endif
-
-    gst_buffer_unmap(audioConfiguration, &mapInfo);
-    return gst_byte_writer_free_and_get_buffer(writer);
-}
-
 bool Decoder::ensureAudioDecoderInitialized(const GstStructure* structure, const char* encryptionScheme)
 {
     if (m_audioDecoderInitStatus == cdm::Status::kSuccess)
@@ -250,19 +196,6 @@ bool Decoder::ensureAudioDecoderInitialized(const GstStructure* structure, const
         audioDecoderConfig.encryption_scheme = cdm::EncryptionScheme::kCenc;
     else if (g_str_equal(encryptionScheme, "application/x-cbcs"))
         audioDecoderConfig.encryption_scheme = cdm::EncryptionScheme::kCbcs;
-
-    GstBuffer* extraData = convertESDSAudioSpecificConfigToADTS(structure);
-    if (extraData) {
-        GstMapInfo mapInfo = GST_MAP_INFO_INIT;
-
-        if (gst_buffer_map(extraData, &mapInfo, GST_MAP_READ)) {
-            GST_MEMDUMP("Audio codec data", mapInfo.data, mapInfo.size);
-            audioDecoderConfig.extra_data = reinterpret_cast<uint8_t*>(mapInfo.data);
-            audioDecoderConfig.extra_data_size = mapInfo.size;
-            gst_buffer_unmap(extraData, &mapInfo);
-        }
-        gst_buffer_unref(extraData);
-    }
 
     GST_INFO("%d channels, %d bits per channel, %d samples per second",
         audioDecoderConfig.channel_count,
