@@ -315,7 +315,7 @@ static GstFlowReturn transformInPlace(GstBaseTransform* base,
     // FIXME: decryptAndDecode audio doesn't work properly.
     if (g_str_equal(mediaType, "video/x-raw") || g_str_equal(mediaType, "audio/x-raw")) {
         self->decoder->decryptAndDecode(inputCaps, keyIDBuffer, ivBuffer, buffer,
-                                        subSampleCount, subSamplesBuffer, cryptByteBlock, skipByteBlock);
+            subSampleCount, subSamplesBuffer, cryptByteBlock, skipByteBlock);
         result = true;
     } else
         result = self->decoder->decrypt(inputCaps, keyIDBuffer, ivBuffer, buffer,
