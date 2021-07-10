@@ -51,6 +51,7 @@ OpenCDMSession::OpenCDMSession(
     UNUSED_PARAM(pbCustomData);
     UNUSED_PARAM(cbCustomData);
     setCDM(_system->cdm());
+    m_decoder = new Decoder;
 }
 
 OpenCDMError opencdm_destruct_session(struct OpenCDMSession* session)
@@ -139,11 +140,14 @@ OpenCDMError opencdm_session_close(struct OpenCDMSession* session)
     return ERROR_NONE;
 }
 
-OpenCDMError opencdm_gstreamer_session_decrypt(struct OpenCDMSession*,
-    GstBuffer*, GstBuffer*,
-    const uint32_t, GstBuffer*,
-    GstBuffer*, uint32_t)
+OpenCDMError opencdm_gstreamer_session_decrypt(struct OpenCDMSession* session,
+    GstBuffer* buffer, GstBuffer* subSample,
+    const uint32_t subSampleCount, GstBuffer* IV,
+    GstBuffer* keyID, uint32_t)
 {
+    if (session->decoder()->decrypt(nullptr, keyID, IV, buffer, subSampleCount, subSample, 0, 0))
+        return ERROR_NONE;
+
     return ERROR_FAIL;
 }
 

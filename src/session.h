@@ -26,6 +26,7 @@
 #pragma once
 
 #include "common.h"
+#include "decoder.h"
 #include "system.h"
 #include <vector>
 
@@ -41,6 +42,8 @@ public:
     {
         if (_cid)
             g_free(_cid);
+
+        delete m_decoder;
     }
 
     optional<std::vector<Key>> changedKeys() const { return m_changedKeys; }
@@ -69,6 +72,8 @@ public:
     void promiseResolved(uint32_t promiseId);
     void promiseRejected(uint32_t promiseId, const char* message);
 
+    Decoder* decoder() { return m_decoder; }
+
 private:
     optional<std::vector<Key>> m_changedKeys;
     std::string _sessionId;
@@ -79,4 +84,5 @@ private:
     cdm::ContentDecryptionModule_10* m_cdm10{ nullptr };
     LicenseType m_licenseType;
     cdm::Time m_expiration;
+    Decoder* m_decoder;
 };
