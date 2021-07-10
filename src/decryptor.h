@@ -33,15 +33,15 @@
 
 G_BEGIN_DECLS
 
-#define SPKL_TYPE_DECRYPTOR (spkl_decryptor_get_type())
+#define SPKL_TYPE_BLOB_DECRYPTOR (spkl_decryptor_get_type())
 #define SPKL_DECRYPTOR(obj) \
-    (G_TYPE_CHECK_INSTANCE_CAST((obj), SPKL_TYPE_DECRYPTOR, SparkleDecryptor))
+    (G_TYPE_CHECK_INSTANCE_CAST((obj), SPKL_TYPE_BLOB_DECRYPTOR, SparkleBlobDecryptor))
 #define SPKL_DECRYPTOR_CLASS(klass) \
-    (G_TYPE_CHECK_CLASS_CAST((klass), SPKL_TYPE_DECRYPTOR, SparkleDecryptorClass))
+    (G_TYPE_CHECK_CLASS_CAST((klass), SPKL_TYPE_BLOB_DECRYPTOR, SparkleBlobDecryptorClass))
 
 GType spkl_decryptor_get_type(void);
 
-struct SparkleDecryptor {
+struct SparkleBlobDecryptor {
     GstBaseTransform parent;
 
     GstEvent* protectionEvent;
@@ -53,7 +53,7 @@ struct SparkleDecryptor {
     Decoder* decoder;
 };
 
-struct SparkleDecryptorClass {
+struct SparkleBlobDecryptorClass {
     GstBaseTransformClass parentClass;
 };
 

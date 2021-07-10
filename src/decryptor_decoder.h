@@ -6,15 +6,15 @@
 
 G_BEGIN_DECLS
 
-#define SPKL_TYPE_DECRYPTOR_DECODER (spkl_decryptor_decoder_get_type())
-#define SPKL_DECRYPTOR_DECODER(obj)                                 \
-    (G_TYPE_CHECK_INSTANCE_CAST((obj), SPKL_TYPE_DECRYPTOR_DECODER, \
+#define SPKL_TYPE_BLOB_DECRYPTOR_DECODER (spkl_decryptor_decoder_get_type())
+#define SPKL_DECRYPTOR_DECODER(obj)                                      \
+    (G_TYPE_CHECK_INSTANCE_CAST((obj), SPKL_TYPE_BLOB_DECRYPTOR_DECODER, \
         SparkleDecryptorDecoder))
-#define SPKL_DECRYPTOR_DECODER_CLASS(klass)                        \
-    (G_TYPE_CHECK_CLASS_CAST((klass), SPKL_TYPE_DECRYPTOR_DECODER, \
+#define SPKL_DECRYPTOR_DECODER_CLASS(klass)                             \
+    (G_TYPE_CHECK_CLASS_CAST((klass), SPKL_TYPE_BLOB_DECRYPTOR_DECODER, \
         SparkleDecryptorDecoderClass))
 #define SPKL_IS_DECRYPTOR_DECODER(obj) \
-    (G_TYPE_CHECK_INSTANCE_TYPE((obj), SPKL_TYPE_DECRYPTOR_DECODER))
+    (G_TYPE_CHECK_INSTANCE_TYPE((obj), SPKL_TYPE_BLOB_DECRYPTOR_DECODER))
 
 GType spkl_decryptor_decoder_get_type(void);
 

@@ -56,13 +56,13 @@ static GstStaticPadTemplate srcTemplate = GST_STATIC_PAD_TEMPLATE(
                     "format=(string)I420;"));
 
 #define spkl_decryptor_parent_class parent_class
-G_DEFINE_TYPE_WITH_CODE(SparkleDecryptor, spkl_decryptor,
+G_DEFINE_TYPE_WITH_CODE(SparkleBlobDecryptor, spkl_decryptor,
                         GST_TYPE_BASE_TRANSFORM,
                         GST_DEBUG_CATEGORY_INIT(spkl_decryptor_debug_category,
                             "sprklwvdecryptor", 0,
                             "Sparkle decryptor"););
 
-static void spkl_decryptor_init(SparkleDecryptor* self)
+static void spkl_decryptor_init(SparkleBlobDecryptor* self)
 {
     GstBaseTransform* base = GST_BASE_TRANSFORM(self);
     gst_base_transform_set_in_place(base, TRUE);
@@ -80,7 +80,7 @@ static gboolean proposeAllocation(GstBaseTransform*, GstQuery*, GstQuery*)
     return FALSE;
 }
 
-static GstStructure* preferredFormat(SparkleDecryptor* self,
+static GstStructure* preferredFormat(SparkleBlobDecryptor* self,
     GstStructure* structure, const char* encryptionScheme)
 {
     if (!self->decoder)
@@ -335,7 +335,7 @@ static GstFlowReturn transformInPlace(GstBaseTransform* base,
     return GST_FLOW_OK;
 }
 
-static void createDecoder(SparkleDecryptor* self)
+static void createDecoder(SparkleBlobDecryptor* self)
 {
     g_mutex_lock(&self->cdmAttachmentMutex);
     if (self->decoder) {
@@ -432,7 +432,7 @@ static void spkl_decryptor_dispose(GObject* object)
     g_mutex_clear(&self->cdmAttachmentMutex);
 }
 
-static void spkl_decryptor_class_init(SparkleDecryptorClass* klass)
+static void spkl_decryptor_class_init(SparkleBlobDecryptorClass* klass)
 {
     GObjectClass* gobjectClass = G_OBJECT_CLASS(klass);
     gobjectClass->dispose = spkl_decryptor_dispose;
