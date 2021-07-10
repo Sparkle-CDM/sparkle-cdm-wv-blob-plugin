@@ -49,6 +49,7 @@ dependencies = [
   dependency('gstreamer-codecparsers-1.0'),
   dependency('gstreamer-pbutils-1.0'),
   dependency('gstreamer-video-1.0'),
+  dependency('sprkl-gst-1.0'),
 ]
 
 shared_library('sparkle-cdm-widevine-blob',

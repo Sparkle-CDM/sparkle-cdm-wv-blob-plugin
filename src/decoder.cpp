@@ -30,6 +30,7 @@
 #include <gst/base/gstbytewriter.h>
 #include <gst/pbutils/codec-utils.h>
 #include <gst/video/video.h>
+#include <sprkl/sprklgst.h>
 
 #include <algorithm>
 
@@ -535,6 +536,12 @@ bool Decoder::decrypt(GstCaps* caps, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer
     cdm::Status decryptionResult = cdm::Status::kDecryptError;
 
     m_cdm10 = cdmForKey(keyIDBuffer);
+
+    if (!caps) {
+        auto* meta = sprkl_gst_buffer_get_caps_meta(buffer);
+        if (meta)
+            caps = meta->caps;
+    }
 
     CDMWideVineDecryptedBlock decryptedBlock;
     auto* bufferHolder = new InputBufferHolder(caps, keyIDBuffer, ivBuffer, buffer,
