@@ -31,7 +31,7 @@
 
 class InputBufferHolder {
 public:
-    InputBufferHolder(GstBuffer* keyID, GstBuffer* ivBuffer, GstBuffer* buffer,
+    InputBufferHolder(GstCaps*, GstBuffer* keyID, GstBuffer* ivBuffer, GstBuffer* buffer,
         unsigned subSampleCount, GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock);
     ~InputBufferHolder();
 

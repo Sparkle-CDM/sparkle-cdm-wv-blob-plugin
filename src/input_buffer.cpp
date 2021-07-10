@@ -29,7 +29,7 @@
 
 #define GST_CAT_DEFAULT sparkle_debug_category
 
-InputBufferHolder::InputBufferHolder(GstBuffer* keyID, GstBuffer* ivBuffer,
+InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer* ivBuffer,
     GstBuffer* buffer, unsigned subSampleCount,
     GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock)
 {

@@ -389,7 +389,7 @@ bool Decoder::decryptAndDecodeSamples(GstCaps* caps, GstBuffer* keyIDBuffer,
     CDMWideVineAudioFrames audioFrames;
     cdm::Status decryptionResult = cdm::Status::kDecodeError;
     if (m_cdm10) {
-        auto bufferHolder = new InputBufferHolder(keyIDBuffer, ivBuffer, buffer,
+        auto bufferHolder = new InputBufferHolder(caps, keyIDBuffer, ivBuffer, buffer,
             subSampleCount, subSamplesBuffer, cryptByteBlock, skipByteBlock);
         const cdm::InputBuffer_2* encryptedBuffer = bufferHolder->inputBuffer2();
         decryptionResult = m_cdm10->DecryptAndDecodeSamples(*encryptedBuffer, &audioFrames);
@@ -441,8 +441,8 @@ bool Decoder::decryptAndDecodeFrame(GstCaps* caps, GstBuffer* keyIDBuffer,
 
     cdm::Status decryptionResult;
     if (m_cdm10) {
-        auto* bufferHolder = new InputBufferHolder(keyIDBuffer, ivBuffer, inputBuffer, subSampleCount,
-                                                   subSamplesBuffer, cryptByteBlock, skipByteBlock);
+        auto* bufferHolder = new InputBufferHolder(caps, keyIDBuffer, ivBuffer, inputBuffer, subSampleCount,
+            subSamplesBuffer, cryptByteBlock, skipByteBlock);
         const cdm::InputBuffer_2* encryptedBuffer = bufferHolder->inputBuffer2();
         decryptionResult = m_cdm10->DecryptAndDecodeFrame(*encryptedBuffer, &videoFrame);
         delete bufferHolder;
@@ -528,7 +528,7 @@ bool Decoder::decryptAndDecodeFrame(GstCaps* caps, GstBuffer* keyIDBuffer,
     return keyRevoked;
 }
 
-bool Decoder::decrypt(GstCaps*, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer,
+bool Decoder::decrypt(GstCaps* caps, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer,
     GstBuffer* buffer, unsigned subSampleCount,
     GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock)
 {
@@ -537,8 +537,8 @@ bool Decoder::decrypt(GstCaps*, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer,
     m_cdm10 = cdmForKey(keyIDBuffer);
 
     CDMWideVineDecryptedBlock decryptedBlock;
-    auto* bufferHolder = new InputBufferHolder(keyIDBuffer, ivBuffer, buffer,
-                                               subSampleCount, subSamplesBuffer, cryptByteBlock, skipByteBlock);
+    auto* bufferHolder = new InputBufferHolder(caps, keyIDBuffer, ivBuffer, buffer,
+        subSampleCount, subSamplesBuffer, cryptByteBlock, skipByteBlock);
     if (m_cdm10) {
         const cdm::InputBuffer_2* encryptedBuffer = bufferHolder->inputBuffer2();
         if (!encryptedBuffer) {
