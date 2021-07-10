@@ -489,6 +489,7 @@ bool Decoder::decrypt(GstCaps* caps, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer
 
         decryptionResult = m_cdm10->Decrypt(*encryptedBuffer, &decryptedBlock);
     }
+    bool adtsHeaderAdded = bufferHolder->adtsHeaderAdded();
     delete bufferHolder;
 
     GST_TRACE("Decryption result: %s", cdm_status(decryptionResult));
@@ -498,6 +499,9 @@ bool Decoder::decrypt(GstCaps* caps, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer
             buffer,
             reinterpret_cast<CDMWideVineBuffer*>(decryptedBuffer)->gstMemory());
     }
+
+    if (adtsHeaderAdded)
+        InputBufferHolder::removeADTSHeader(buffer);
 
     return decryptionResult == cdm::Status::kSuccess;
 }

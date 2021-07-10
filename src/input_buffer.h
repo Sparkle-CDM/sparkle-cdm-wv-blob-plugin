@@ -37,12 +37,20 @@ public:
 
     const cdm::InputBuffer_2* inputBuffer2() const { return &m_inputBuffer2; }
 
+    bool adtsHeaderAdded() const { return m_adtsHeaderAdded; }
+    static void removeADTSHeader(GstBuffer*);
+
 private:
+    GstBuffer* prependADTSHeaders(GstBuffer*, GstCaps*);
+
     cdm::SubsampleEntry* m_subSamples{ nullptr };
     GstBuffer* m_buffer{ nullptr };
     GstBuffer* m_subSamplesBuffer{ nullptr };
     GstBuffer* m_keyID{ nullptr };
     GstBuffer* m_iv{ nullptr };
+
+    bool m_isAAC{ false };
+    bool m_adtsHeaderAdded{ false };
 
     bool m_bufferMapped{ false };
     bool m_subSamplesBufferMapped{ false };

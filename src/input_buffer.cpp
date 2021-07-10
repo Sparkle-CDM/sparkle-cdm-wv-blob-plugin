@@ -26,13 +26,117 @@
 #include "input_buffer.h"
 
 #include <gst/base/gstbytereader.h>
+#include <gst/pbutils/codec-utils.h>
 
 #define GST_CAT_DEFAULT sparkle_debug_category
+
+#define ADTS_HEADERS_LENGTH 7UL
+
+static bool hasADTSHeader(GstBuffer* buffer)
+{
+    GstMapInfo mapInfo = GST_MAP_INFO_INIT;
+    gst_buffer_map(buffer, &mapInfo, GST_MAP_READ);
+
+    const uint8_t* data = mapInfo.data;
+    bool result = mapInfo.size > ADTS_HEADERS_LENGTH && data[0] == 0xff && data[1] == 0xf1 && data[6] == 0xfc;
+    gst_buffer_unmap(buffer, &mapInfo);
+    return result;
+}
+
+GstBuffer* InputBufferHolder::prependADTSHeaders(GstBuffer* inputBuffer, GstCaps* caps)
+{
+    GstBuffer* result = gst_buffer_copy(inputBuffer);
+
+    if (hasADTSHeader(inputBuffer)) {
+        GST_DEBUG("ADTS header found. Not adding a new one");
+        return result;
+    }
+
+    GstMemory* mem;
+    guint8* adts_headers;
+    gsize buf_size;
+    gsize frame_size;
+    int channels, rate;
+    const GstStructure* structure = gst_caps_get_structure(caps, 0);
+    guint8 channelConfiguration;
+    const char* profileString;
+    gst_structure_get(structure, "channels", G_TYPE_INT, &channels,
+        "profile", G_TYPE_STRING, &profileString,
+        "rate", G_TYPE_INT, &rate, nullptr);
+
+    if (channels >= 1 && channels <= 6)
+        channelConfiguration = (guint8)channels;
+    else if (channels == 8)
+        channelConfiguration = (guint8)7U;
+    else
+        channelConfiguration = G_MAXUINT8;
+
+    int8_t profile = 0;
+    if (!strcmp(profileString, "main")) {
+        profile = 1;
+    } else if (!strcmp(profileString, "lc")) {
+        profile = 2;
+    } else if (!strcmp(profileString, "ssr")) {
+        profile = 3;
+    } else if (!strcmp(profileString, "ltp")) {
+        profile = 4;
+    } else {
+        GST_WARNING("Unsupported AAC profile: %s", profileString);
+        return nullptr;
+    }
+
+    int8_t frequencyIndex = gst_codec_utils_aac_get_index_from_sample_rate(rate);
+
+    buf_size = gst_buffer_get_size(result);
+    frame_size = buf_size + ADTS_HEADERS_LENGTH;
+
+    adts_headers = (guint8*)g_malloc0(ADTS_HEADERS_LENGTH);
+    adts_headers[0] = 0xFFU;
+    adts_headers[1] = 0xF1U;
+    adts_headers[2] = ((profile - 1) << 6) + (frequencyIndex << 2) + (channelConfiguration >> 2);
+    adts_headers[3] = ((channelConfiguration & 0x3U) << 6) + (guint8)(frame_size >> 11);
+    adts_headers[4] = (guint8)((frame_size & 0x7ff) >> 3);
+    adts_headers[5] = (guint8)(((frame_size & 7) << 5) + 0x1FU);
+    adts_headers[6] = 0xFCU;
+
+    mem = gst_memory_new_wrapped(static_cast<GstMemoryFlags>(0), adts_headers, ADTS_HEADERS_LENGTH, 0,
+        ADTS_HEADERS_LENGTH, adts_headers, g_free);
+    gst_buffer_prepend_memory(result, mem);
+    m_adtsHeaderAdded = true;
+    return result;
+}
+
+void InputBufferHolder::removeADTSHeader(GstBuffer* buffer)
+{
+    if (!hasADTSHeader(buffer)) {
+        GST_DEBUG("ADTS header not found");
+        return;
+    }
+
+    gst_buffer_resize(buffer, ADTS_HEADERS_LENGTH, -1);
+    GST_TRACE("ADTS header removed from buffer %p", buffer);
+}
 
 InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer* ivBuffer,
     GstBuffer* buffer, unsigned subSampleCount,
     GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock)
 {
+    GstStructure* structure = gst_caps_get_structure(caps, 0);
+    const gchar* mediaType = gst_structure_get_string(structure, "original-media-type");
+    m_isAAC = false;
+
+    GstBuffer* inputBuffer = buffer;
+    g_autoptr(GstBuffer) transformedBuffer = nullptr;
+
+    if (!g_strcmp0(mediaType, "audio/mpeg")) {
+        int mpegVersion = 0;
+        if (gst_structure_get_int(structure, "mpegversion", &mpegVersion) && mpegVersion == 4) {
+            m_isAAC = true;
+            transformedBuffer = prependADTSHeaders(buffer, caps);
+            inputBuffer = reinterpret_cast<GstBuffer*>(g_steal_pointer(&transformedBuffer));
+        }
+    }
+
     m_subSamples = nullptr;
     m_keyID = gst_buffer_ref(keyID);
 
@@ -55,11 +159,11 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
     gst_structure_get_int(protectionMeta->info, "codec-data-size", &headerSize);
     if (headerSize) {
         GST_TRACE("Header size: %d", headerSize);
-        m_buffer = gst_buffer_make_writable(buffer);
+        m_buffer = gst_buffer_make_writable(inputBuffer);
         gst_buffer_remove_meta(m_buffer,
             reinterpret_cast<GstMeta*>(protectionMeta));
     } else
-        m_buffer = gst_buffer_ref(buffer);
+        m_buffer = m_isAAC ? inputBuffer : gst_buffer_ref(inputBuffer);
 
     m_bufferMapped = gst_buffer_map(m_buffer, &m_bufferMap, GST_MAP_READ);
     if (!m_bufferMapped) {
@@ -68,6 +172,7 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
     }
 
     GST_TRACE("Parsing %u sub-samples", subSampleCount);
+    m_inputBuffer2.num_subsamples = subSampleCount;
     if (subSampleCount) {
         if (!subSamplesBuffer) {
             GST_ERROR("No sub-samples buffer");
@@ -117,10 +222,23 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
         }
         gst_byte_reader_free(reader);
         m_inputBuffer2.encryption_scheme = cdm::EncryptionScheme::kCenc;
+        m_inputBuffer2.num_subsamples = subSampleCount;
     } else {
-        m_inputBuffer2.encryption_scheme = cdm::EncryptionScheme::kCbcs;
-        m_inputBuffer2.pattern.crypt_byte_block = cryptByteBlock;
-        m_inputBuffer2.pattern.skip_byte_block = skipByteBlock;
+        if (m_isAAC) {
+            m_inputBuffer2.encryption_scheme = cdm::EncryptionScheme::kCenc;
+            m_subSamples = g_new0(cdm::SubsampleEntry, 1);
+            m_subSamples[0].clear_bytes = ADTS_HEADERS_LENGTH;
+            m_subSamples[0].cipher_bytes = m_bufferMap.size - ADTS_HEADERS_LENGTH;
+            GST_TRACE("AAC sample: %" G_GUINT32_FORMAT
+                      " clear bytes, %" G_GUINT32_FORMAT " encrypted bytes",
+                m_subSamples[0].clear_bytes, m_subSamples[0].cipher_bytes);
+            m_inputBuffer2.num_subsamples = 1;
+        } else if (cryptByteBlock || skipByteBlock) {
+            // FIXME: check caps instead.
+            m_inputBuffer2.encryption_scheme = cdm::EncryptionScheme::kCbcs;
+            m_inputBuffer2.pattern.crypt_byte_block = cryptByteBlock;
+            m_inputBuffer2.pattern.skip_byte_block = skipByteBlock;
+        }
     }
 
     m_inputBuffer2.data = m_bufferMap.data;
@@ -130,7 +248,6 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
     m_inputBuffer2.iv = m_ivMap.data;
     m_inputBuffer2.iv_size = m_ivMap.size;
     m_inputBuffer2.subsamples = m_subSamples;
-    m_inputBuffer2.num_subsamples = subSampleCount;
     m_inputBuffer2.timestamp = GST_TIME_AS_USECONDS(GST_BUFFER_PTS(buffer));
 }
 
