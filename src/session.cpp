@@ -253,6 +253,7 @@ void OpenCDMSession::keysChanged(bool hasAdditionalUsableKey,
     m_changedKeys = keyVector;
     for (auto& key : keyVector)
         _callbacks->key_update_callback(this, _userData, key.keyId, key.keyIdSize);
+    _callbacks->keys_updated_callback(this, _userData);
 }
 
 void OpenCDMSession::expirationChanged(cdm::Time newExpiryTime)
