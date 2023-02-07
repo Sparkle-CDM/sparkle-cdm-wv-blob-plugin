@@ -69,6 +69,7 @@ static void spkl_decryptor_init(SparkleBlobDecryptor* self)
     gst_base_transform_set_passthrough(base, FALSE);
     gst_base_transform_set_gap_aware(base, FALSE);
 
+    self->shuttingDown = FALSE;
     self->decoder = nullptr;
     self->currentSrcCaps = nullptr;
     g_cond_init(&self->cdmAttachmentCondition);
@@ -306,6 +307,10 @@ static GstFlowReturn transformInPlace(GstBaseTransform* base,
         while (true) {
             if (self->decoder && self->decoder->provisioned(keyIDBuffer))
                 break;
+            if (self->shuttingDown) {
+                g_mutex_unlock(&self->cdmAttachmentMutex);
+                return GST_FLOW_EOS;
+            }
         }
         GST_DEBUG_OBJECT(self, "CDM now available with address %p", self->decoder);
     }
@@ -386,8 +391,12 @@ static GstStateChangeReturn changeState(GstElement* element,
     auto* self = SPKL_DECRYPTOR(element);
 
     switch (transition) {
+    case GST_STATE_CHANGE_READY_TO_PAUSED:
+        self->shuttingDown = FALSE;
+        break;
     case GST_STATE_CHANGE_PAUSED_TO_READY:
         GST_DEBUG_OBJECT(self, "PAUSED->READY");
+        self->shuttingDown = TRUE;
         g_cond_signal(&self->cdmAttachmentCondition);
         break;
     default:

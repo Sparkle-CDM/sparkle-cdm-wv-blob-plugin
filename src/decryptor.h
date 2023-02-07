@@ -50,6 +50,7 @@ struct SparkleBlobDecryptor {
     GMutex cdmAttachmentMutex;
     GCond cdmAttachmentCondition;
 
+    gboolean shuttingDown;
     Decoder* decoder;
 };
 
