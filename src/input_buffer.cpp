@@ -121,9 +121,14 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
     GstBuffer* buffer, unsigned subSampleCount,
     GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock)
 {
-    GstStructure* structure = gst_caps_get_structure(caps, 0);
-    const gchar* mediaType = gst_structure_get_string(structure, "original-media-type");
+    GstStructure* structure = nullptr;
+    const gchar* mediaType = nullptr;
     m_isAAC = false;
+
+    if (caps && !gst_caps_is_empty(caps)) {
+        structure = gst_caps_get_structure(caps, 0);
+        mediaType = gst_structure_get_string(structure, "original-media-type");
+    }
 
     GstBuffer* inputBuffer = buffer;
     g_autoptr(GstBuffer) transformedBuffer = nullptr;
