@@ -151,6 +151,14 @@ OpenCDMError opencdm_gstreamer_session_decrypt(struct OpenCDMSession* session,
     return ERROR_FAIL;
 }
 
+OpenCDMError opencdm_gstreamer_session_decrypt_v2(struct OpenCDMSession* session, GstBuffer* buffer, GstCaps* caps, GstBuffer* subSample, const uint32_t subSampleCount, GstBuffer* IV, GstBuffer* keyID)
+{
+    if (session->decoder()->decrypt(caps, keyID, IV, buffer, subSampleCount, subSample, 0, 0))
+        return ERROR_NONE;
+
+    return ERROR_FAIL;
+}
+
 void OpenCDMSession::processMessage(cdm::MessageType& messageType,
     const char* message, uint32_t messageSize)
 {

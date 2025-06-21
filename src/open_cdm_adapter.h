@@ -24,6 +24,8 @@
 
 struct _GstBuffer;
 typedef struct _GstBuffer GstBuffer;
+struct _GstCaps;
+typedef struct _GstCaps GstCaps;
 
 #ifdef __cplusplus
 extern "C" {
@@ -45,6 +47,8 @@ extern "C" {
  */
 EXTERNAL OpenCDMError opencdm_gstreamer_session_decrypt(struct OpenCDMSession* session, GstBuffer* buffer, GstBuffer* subSample, const uint32_t subSampleCount,
     GstBuffer* IV, GstBuffer* keyID, uint32_t initWithLast15);
+
+EXTERNAL OpenCDMError opencdm_gstreamer_session_decrypt_v2(struct OpenCDMSession* session, GstBuffer* buffer, GstCaps* caps, GstBuffer* subSample, const uint32_t subSampleCount, GstBuffer* IV, GstBuffer* keyID);
 
 #ifdef __cplusplus
 }
