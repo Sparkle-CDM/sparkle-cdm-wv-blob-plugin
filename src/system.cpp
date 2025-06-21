@@ -103,8 +103,7 @@ static const gchar* loadLibrary()
 
     g_mutex_init(&s_mutex);
 
-    g_autofree gchar* base = g_build_filename(g_get_user_cache_dir(), "widevine", nullptr);
-    const gchar* path = g_module_build_path(base, "libwidevinecdm");
+    g_autofree gchar* path = g_build_filename(g_get_user_cache_dir(), "widevine", "libwidevinecdm." G_MODULE_SUFFIX, nullptr);
 
     s_library = g_module_open(path, G_MODULE_BIND_LAZY);
     if (!s_library) {
