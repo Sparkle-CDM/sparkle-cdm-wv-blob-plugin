@@ -89,7 +89,7 @@ static void closeLibrary()
     g_mutex_clear(&s_mutex);
 }
 
-static const gchar* loadLibrary()
+static void loadLibrary(GError** error)
 {
     GST_DEBUG_CATEGORY_INIT(sparkle_debug_category, "sprklwvblob", 0,
         "Sparkle-CDM Widevine blob");
@@ -107,20 +107,21 @@ static const gchar* loadLibrary()
 
     s_library = g_module_open(path, G_MODULE_BIND_LAZY);
     if (!s_library) {
-        g_autofree gchar* error = g_strdup_printf("Error loading Widevine CDM from %s: %s", path, g_module_error());
-        return error;
+        if (error)
+            g_set_error(error, G_FILE_ERROR, G_FILE_ERROR_INVAL, "Error loading Widevine CDM from %s: %s", path, g_module_error());
+        return;
     }
 
     INITIALIZE_CDM_MODULE_FN initCdmFunction;
     if (!g_module_symbol(s_library, G_STRINGIFY(INITIALIZE_CDM_MODULE),
             (gpointer*)&initCdmFunction)) {
-        return g_module_error();
+        if (error)
+            g_set_error(error, G_FILE_ERROR, G_FILE_ERROR_INVAL, "Widevine CDM init function not found: %s", g_module_error());
+        return;
     }
 
     if (initCdmFunction)
         initCdmFunction();
-
-    return nullptr;
 }
 
 GModule* library()
@@ -133,7 +134,15 @@ extern "C" {
 G_MODULE_EXPORT const gchar* g_module_check_init(GModule* self)
 {
     UNUSED_PARAM(self);
-    return loadLibrary();
+    GError* error = nullptr;
+
+    loadLibrary(&error);
+    if (error) {
+        g_printerr("Unable to initialize blob. Error message: %s\n", error->message);
+    }
+
+    g_clear_error(&error);
+    return g_module_error();
 }
 
 G_MODULE_EXPORT void g_module_unload(GModule* self)
