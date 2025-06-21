@@ -28,6 +28,7 @@
 #include "common.h"
 #include "decoder.h"
 #include "system.h"
+#include <string>
 #include <vector>
 
 struct OpenCDMSession {

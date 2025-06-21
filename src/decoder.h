@@ -27,6 +27,8 @@
 
 #include <gst/gst.h>
 
+#include <functional>
+#include <string>
 #include <vector>
 
 #include "common.h"
