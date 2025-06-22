@@ -34,25 +34,25 @@ GST_DEBUG_CATEGORY_STATIC(spkl_decryptor_debug_category);
 // TODO: Expose sink pad template for Opus.
 static GstStaticPadTemplate sinkTemplate = GST_STATIC_PAD_TEMPLATE(
     "sink", GST_PAD_SINK, GST_PAD_ALWAYS,
-    GST_STATIC_CAPS( //"application/x-cenc,
-        // original-media-type=(string)audio/mp4,
-        // protection-system=(string)" WIDEVINE_UUID ";"
-        "application/x-cenc, original-media-type=(string)video/x-h264, "
-        "protection-system=(string)" WIDEVINE_UUID ";"
-        "application/x-cenc, original-media-type=(string)video/x-vp9, "
-        "protection-system=(string)" WIDEVINE_UUID ";"
-        "application/x-cenc, original-media-type=(string)audio/mpeg, "
-        "protection-system=(string)" WIDEVINE_UUID ";"
-        "application/x-cbcs, original-media-type=(string)video/x-h264, "
-        "protection-system=(string)" WIDEVINE_UUID ";"
-        "application/x-cbcs, original-media-type=(string)video/x-vp9, "
-        "protection-system=(string)" WIDEVINE_UUID ";"
-        "application/x-cbcs, original-media-type=(string)audio/mpeg, "
-        "protection-system=(string)" WIDEVINE_UUID ";"));
+    GST_STATIC_CAPS("application/x-cenc, original-media-type=(string)audio/mp4, "
+                    "protection-system=(string)" WIDEVINE_UUID ";"
+                    "application/x-cenc, original-media-type=(string)video/x-h264, "
+                    "protection-system=(string)" WIDEVINE_UUID ";"
+                    "application/x-cenc, original-media-type=(string)video/x-vp8, "
+                    "protection-system=(string)" WIDEVINE_UUID ";"
+                    "application/x-cenc, original-media-type=(string)video/x-vp9, "
+                    "protection-system=(string)" WIDEVINE_UUID ";"
+                    "application/x-cenc, original-media-type=(string)audio/mpeg, "
+                    "protection-system=(string)" WIDEVINE_UUID ";"
+                    "application/x-cenc, original-media-type=(string)audio/mp4; "
+                    "application/x-cenc, original-media-type=(string)video/x-h264; "
+                    "application/x-cenc, original-media-type=(string)video/x-vp8; "
+                    "application/x-cenc, original-media-type=(string)video/x-vp9; "
+                    "application/x-cenc, original-media-type=(string)audio/mpeg"));
 
 static GstStaticPadTemplate srcTemplate = GST_STATIC_PAD_TEMPLATE(
     "src", GST_PAD_SRC, GST_PAD_ALWAYS,
-    GST_STATIC_CAPS("video/x-vp9; audio/mpeg; video/x-h264; video/x-raw, "
+    GST_STATIC_CAPS("video/x-vp8; video/x-vp9; audio/mp4; audio/mpeg; video/x-h264; video/x-raw, "
                     "format=(string)I420;"));
 
 #define spkl_decryptor_parent_class parent_class
