@@ -515,8 +515,7 @@ bool Decoder::provisioned(GstBuffer* keyIDBuffer) const
 
     GstMapInfo mapInfo = GST_MAP_INFO_INIT;
     gst_buffer_map(keyIDBuffer, &mapInfo, GST_MAP_READ);
-    for (auto& it : keymap) {
-        auto& keyVector = it.second;
+    for (const auto& [_, keyVector] : keymap) {
         auto it2 = std::find_if(keyVector.begin(), keyVector.end(),
             [&mapInfo](const Key& containedKey) {
                 return containedKey.keyIdSize == mapInfo.size && !memcmp(containedKey.keyId, mapInfo.data, containedKey.keyIdSize) && (containedKey.status == Usable || containedKey.status == OutputRestricted);
