@@ -296,9 +296,9 @@ struct OpenCDMSystem* opencdm_create_system(const char keySystem[])
     GST_INFO("cdm11: %p", cdm11);
     system->setCDM(cdm11);
 
-    bool allowDistinctiveIndentifier = true;
+    bool allowDistinctiveIdentifier = true;
     bool allowPersistentState = false;
-    system->cdm()->Initialize(allowDistinctiveIndentifier, allowPersistentState,
+    system->cdm()->Initialize(allowDistinctiveIdentifier, allowPersistentState,
         false);
     return system;
 }
