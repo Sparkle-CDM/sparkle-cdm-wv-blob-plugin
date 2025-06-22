@@ -91,6 +91,9 @@ static void closeLibrary()
 
 static void loadLibrary(GError** error)
 {
+    if (!gst_init_check(nullptr, nullptr, error))
+       return;
+
     GST_DEBUG_CATEGORY_INIT(sparkle_debug_category, "sprklwvblob", 0,
         "Sparkle-CDM Widevine blob");
 
