@@ -27,27 +27,23 @@ const PlatformFile kInvalidPlatformFile = INVALID_HANDLE_VALUE;
 typedef char FilePathCharType;
 typedef int PlatformFile;
 const PlatformFile kInvalidPlatformFile = -1;
-#endif // defined(_WIN32)
+#endif  // defined(_WIN32)
 
 struct HostFile {
-    HostFile(const FilePathCharType* file_path,
-        PlatformFile file,
-        PlatformFile sig_file)
-        : file_path(file_path)
-        , file(file)
-        , sig_file(sig_file)
-    {
-    }
+  HostFile(const FilePathCharType* file_path,
+           PlatformFile file,
+           PlatformFile sig_file)
+      : file_path(file_path), file(file), sig_file(sig_file) {}
 
-    // File that is part of the host of the CDM.
-    const FilePathCharType* file_path = nullptr;
-    PlatformFile file = kInvalidPlatformFile;
+  // File that is part of the host of the CDM.
+  const FilePathCharType* file_path = nullptr;
+  PlatformFile file = kInvalidPlatformFile;
 
-    // Signature file for |file|.
-    PlatformFile sig_file = kInvalidPlatformFile;
+  // Signature file for |file|.
+  PlatformFile sig_file = kInvalidPlatformFile;
 };
 
-} // namespace cdm
+}  // namespace cdm
 
 extern "C" {
 
@@ -62,7 +58,7 @@ extern "C" {
 // asynchronously. All files MUST be closed by the CDM after this one-time
 // processing is finished.
 CDM_API bool VerifyCdmHost_0(const cdm::HostFile* host_files,
-    uint32_t num_files);
+                             uint32_t num_files);
 }
 
-#endif // CDM_CONTENT_DECRYPTION_MODULE_EXT_H_
+#endif  // CDM_CONTENT_DECRYPTION_MODULE_EXT_H_

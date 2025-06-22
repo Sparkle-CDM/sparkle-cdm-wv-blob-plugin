@@ -42,9 +42,9 @@
 
 #define GST_CAT_DEFAULT sparkle_debug_category
 
-cdm::ContentDecryptionModule_10* cdmForKey(GstBuffer* keyIDBuffer)
+cdm::ContentDecryptionModule_11* cdmForKey(GstBuffer* keyIDBuffer)
 {
-    cdm::ContentDecryptionModule_10* result = nullptr;
+    cdm::ContentDecryptionModule_11* result = nullptr;
     auto& state = WideVineState::singleton();
     const auto& keymap = state.keys();
 
@@ -58,7 +58,7 @@ cdm::ContentDecryptionModule_10* cdmForKey(GstBuffer* keyIDBuffer)
                     return containedKey.keyIdSize == mapInfo.size && !memcmp(containedKey.keyId, mapInfo.data, containedKey.keyIdSize);
                 });
             if (it2 != keyVector.end()) {
-                result = it2->cdm10;
+                result = it2->cdm11;
                 break;
             }
         }
@@ -70,7 +70,7 @@ cdm::ContentDecryptionModule_10* cdmForKey(GstBuffer* keyIDBuffer)
         const auto& item = keymap.begin();
         auto& keyVector = item->second;
         const auto& key = keyVector.begin();
-        result = key->cdm10;
+        result = key->cdm11;
     }
     return result;
 }
@@ -92,15 +92,15 @@ void Decoder::resetDecoder(const char* mediaType)
         streamType = cdm::StreamType::kStreamTypeVideo;
         GST_INFO("Flushing %zu video frames", m_videoFrames.size());
         while (!m_videoFrames.empty()) {
-            auto frame = m_videoFrames.back();
+            auto& frame = m_videoFrames.back();
             frame.FrameBuffer()->Destroy();
             m_videoFrames.pop_back();
         }
         m_lastKnownPTS = GST_CLOCK_TIME_NONE;
     }
 
-    if (m_cdm10)
-        m_cdm10->ResetDecoder(streamType);
+    if (m_cdm11)
+        m_cdm11->ResetDecoder(streamType);
 }
 
 GstStructure* Decoder::preferredFormat(GstStructure* structure, const char* encryptionScheme)
@@ -116,8 +116,8 @@ GstStructure* Decoder::preferredFormat(GstStructure* structure, const char* encr
         mediaType = "audio/mp4";
     }
 #endif
-    if (!m_cdm10)
-        m_cdm10 = cdmForKey(nullptr);
+    if (!m_cdm11)
+        m_cdm11 = cdmForKey(nullptr);
 
     if (g_str_has_prefix(mediaType, "video")) {
         int width, height, framerateNumerator, framerateDenumerator;
@@ -202,8 +202,8 @@ bool Decoder::ensureAudioDecoderInitialized(const GstStructure* structure, const
         audioDecoderConfig.bits_per_channel,
         audioDecoderConfig.samples_per_second);
     cdm::Status status = cdm::Status::kInitializationError;
-    if (m_cdm10)
-        status = m_cdm10->InitializeAudioDecoder(audioDecoderConfig);
+    if (m_cdm11)
+        status = m_cdm11->InitializeAudioDecoder(audioDecoderConfig);
     GST_INFO("Audio decoder init result: %s", cdm_status(status));
     m_audioDecoderInitStatus = status;
     return m_audioDecoderInitStatus == cdm::Status::kSuccess;
@@ -214,7 +214,7 @@ bool Decoder::ensureVideoDecoderInitialized(const GstStructure* structure, const
     if (m_videoDecoderInitStatus == cdm::Status::kSuccess)
         return true;
 
-    GST_INFO("Encryption scheme: %s", encryptionScheme);
+    GST_INFO("Encryption scheme: %s, encoded format: %" GST_PTR_FORMAT, encryptionScheme, structure);
     cdm::VideoDecoderConfig_2 videoDecoderConfig;
     videoDecoderConfig.format = cdm::VideoFormat::kI420;
     if (g_str_equal(encryptionScheme, "application/x-cenc"))
@@ -286,8 +286,8 @@ bool Decoder::ensureVideoDecoderInitialized(const GstStructure* structure, const
         videoDecoderConfig.coded_size.height = height;
     }
 
-    if (m_cdm10) {
-        status = m_cdm10->InitializeVideoDecoder(videoDecoderConfig);
+    if (m_cdm11) {
+        status = m_cdm11->InitializeVideoDecoder(videoDecoderConfig);
         GST_INFO("Video decoder init result: %s", cdm_status(status));
         m_videoDecoderInitStatus = status;
     }
@@ -319,14 +319,14 @@ bool Decoder::decryptAndDecodeSamples(GstCaps* caps, GstBuffer* keyIDBuffer,
     UNUSED_PARAM(caps);
     TRACE_MARKER;
 
-    // TODO: Lazily update m_cdm10 depending on keyIDBuffer value.
+    // TODO: Lazily update m_cdm11 depending on keyIDBuffer value.
     CDMWideVineAudioFrames audioFrames;
     cdm::Status decryptionResult = cdm::Status::kDecodeError;
-    if (m_cdm10) {
+    if (m_cdm11) {
         auto bufferHolder = new InputBufferHolder(caps, keyIDBuffer, ivBuffer, buffer,
             subSampleCount, subSamplesBuffer, cryptByteBlock, skipByteBlock);
         const cdm::InputBuffer_2* encryptedBuffer = bufferHolder->inputBuffer2();
-        decryptionResult = m_cdm10->DecryptAndDecodeSamples(*encryptedBuffer, &audioFrames);
+        decryptionResult = m_cdm11->DecryptAndDecodeSamples(*encryptedBuffer, &audioFrames);
         delete bufferHolder;
     }
     // FIXME: Do something with decrypted audioFrames.
@@ -374,11 +374,11 @@ bool Decoder::decryptAndDecodeFrame(GstCaps* caps, GstBuffer* keyIDBuffer,
     }
 
     cdm::Status decryptionResult;
-    if (m_cdm10) {
+    if (m_cdm11) {
         auto* bufferHolder = new InputBufferHolder(caps, keyIDBuffer, ivBuffer, inputBuffer, subSampleCount,
             subSamplesBuffer, cryptByteBlock, skipByteBlock);
         const cdm::InputBuffer_2* encryptedBuffer = bufferHolder->inputBuffer2();
-        decryptionResult = m_cdm10->DecryptAndDecodeFrame(*encryptedBuffer, &videoFrame);
+        decryptionResult = m_cdm11->DecryptAndDecodeFrame(*encryptedBuffer, &videoFrame);
         delete bufferHolder;
     } else {
         GST_WARNING("No CDM set");
@@ -468,7 +468,7 @@ bool Decoder::decrypt(GstCaps* caps, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer
 {
     cdm::Status decryptionResult = cdm::Status::kDecryptError;
 
-    m_cdm10 = cdmForKey(keyIDBuffer);
+    m_cdm11 = cdmForKey(keyIDBuffer);
 
     if (!caps) {
         auto* meta = sprkl_gst_buffer_get_caps_meta(buffer);
@@ -479,7 +479,7 @@ bool Decoder::decrypt(GstCaps* caps, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer
     CDMWideVineDecryptedBlock decryptedBlock;
     auto* bufferHolder = new InputBufferHolder(caps, keyIDBuffer, ivBuffer, buffer,
         subSampleCount, subSamplesBuffer, cryptByteBlock, skipByteBlock);
-    if (m_cdm10) {
+    if (m_cdm11) {
         const cdm::InputBuffer_2* encryptedBuffer = bufferHolder->inputBuffer2();
         if (!encryptedBuffer) {
             GST_WARNING("Invalid encrypted buffer");
@@ -487,7 +487,7 @@ bool Decoder::decrypt(GstCaps* caps, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer
             return false;
         }
 
-        decryptionResult = m_cdm10->Decrypt(*encryptedBuffer, &decryptedBlock);
+        decryptionResult = m_cdm11->Decrypt(*encryptedBuffer, &decryptedBlock);
     }
     bool adtsHeaderAdded = bufferHolder->adtsHeaderAdded();
     delete bufferHolder;
@@ -498,6 +498,8 @@ bool Decoder::decrypt(GstCaps* caps, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer
         gst_buffer_replace_all_memory(
             buffer,
             reinterpret_cast<CDMWideVineBuffer*>(decryptedBuffer)->gstMemory());
+    } else {
+        GST_ERROR("Decryption failed for buffer with caps %" GST_PTR_FORMAT, caps);
     }
 
     if (adtsHeaderAdded)

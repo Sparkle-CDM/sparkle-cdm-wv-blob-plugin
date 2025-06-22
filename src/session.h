@@ -57,8 +57,8 @@ public:
     std::string id() const { return _sessionId; }
     const char* cid() const { return _cid; }
 
-    void setCDM(cdm::ContentDecryptionModule_10* cdm) { m_cdm10 = cdm; }
-    cdm::ContentDecryptionModule_10* cdm() { return m_cdm10; }
+    void setCDM(cdm::ContentDecryptionModule_11* cdm) { m_cdm11 = cdm; }
+    cdm::ContentDecryptionModule_11* cdm() { return m_cdm11; }
 
     LicenseType licenseType() const { return m_licenseType; }
 
@@ -82,7 +82,7 @@ private:
     OpenCDMSessionCallbacks* _callbacks;
     void* _userData;
     OpenCDMSystem* _system;
-    cdm::ContentDecryptionModule_10* m_cdm10{ nullptr };
+    cdm::ContentDecryptionModule_11* m_cdm11{ nullptr };
     LicenseType m_licenseType;
     cdm::Time m_expiration;
     Decoder* m_decoder;

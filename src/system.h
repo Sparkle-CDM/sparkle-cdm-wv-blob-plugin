@@ -41,7 +41,7 @@ struct Key {
     KeyStatus status;
     const uint8_t* keyId;
     uint32_t keyIdSize;
-    cdm::ContentDecryptionModule_10* cdm10;
+    cdm::ContentDecryptionModule_11* cdm11;
 };
 
 class WideVineState {
@@ -53,27 +53,27 @@ public:
     KeyStore& keys() { return m_keys; }
     uint32_t generateNewPromise() { return m_currentPromiseId++; }
 
-    cdm::ContentDecryptionModule_10* cdm() { return m_cdm10; }
-    void setCDM(cdm::ContentDecryptionModule_10* cdm) { m_cdm10 = cdm; }
+    cdm::ContentDecryptionModule_11* cdm() { return m_cdm11; }
+    void setCDM(cdm::ContentDecryptionModule_11* cdm) { m_cdm11 = cdm; }
 
 private:
     WideVineState();
     KeyStore m_keys;
     std::atomic<uint32_t> m_currentPromiseId;
-    cdm::ContentDecryptionModule_10* m_cdm10{ nullptr };
+    cdm::ContentDecryptionModule_11* m_cdm11{ nullptr };
 };
 
-struct OpenCDMSystem : public cdm::Host_10 {
+struct OpenCDMSystem : public cdm::Host_11 {
     OpenCDMSystem();
     OpenCDMSystem(const OpenCDMSystem&) = default;
     OpenCDMSystem(OpenCDMSystem&&) = default;
     OpenCDMSystem& operator=(OpenCDMSystem&&) = default;
     OpenCDMSystem& operator=(const OpenCDMSystem&) = default;
 
-    cdm::ContentDecryptionModule_10* cdm() { return m_cdm10; }
-    void setCDM(cdm::ContentDecryptionModule_10* cdm)
+    cdm::ContentDecryptionModule_11* cdm() { return m_cdm11; }
+    void setCDM(cdm::ContentDecryptionModule_11* cdm)
     {
-        m_cdm10 = cdm;
+        m_cdm11 = cdm;
         auto& state = WideVineState::singleton();
         state.setCDM(cdm);
     }
@@ -192,15 +192,17 @@ struct OpenCDMSystem : public cdm::Host_10 {
     // the ID outside the client device, even in encrypted form.
     void RequestStorageId(uint32_t version) override;
 
+    void ReportMetrics(cdm::MetricName metric_name, uint64_t value) override;
+
     void processTimer(void* context);
 
-    // Host_10 implementation
+    // Host_11 implementation
 
     // Called by the CDM with the result after the CDM instance was initialized.
     void OnInitialized(bool success) override;
 
 private:
-    cdm::ContentDecryptionModule_10* m_cdm10{ nullptr };
+    cdm::ContentDecryptionModule_11* m_cdm11{ nullptr };
     cdm::Buffer* m_buffer{ nullptr };
     optional<uint32_t> m_outputProtectionMask;
     uint16_t m_timerId{ 0 };

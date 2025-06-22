@@ -47,9 +47,9 @@ static void* GetCdmHost(int hostInterfaceVersion, void* userData)
     auto* system = static_cast<OpenCDMSystem*>(userData);
 
     switch (hostInterfaceVersion) {
-    case cdm::Host_10::kVersion:
-        GST_INFO("Using CDM host version 10");
-        return static_cast<cdm::Host_10*>(system);
+    case cdm::Host_11::kVersion:
+        GST_INFO("Using CDM host version 11");
+        return static_cast<cdm::Host_11*>(system);
     default:
         GST_WARNING("GetCdmHost unsupported host version: %d",
             hostInterfaceVersion);
@@ -218,15 +218,15 @@ OpenCDMSystem::OpenCDMSystem()
 
 void OpenCDMSystem::destroyCDM()
 {
-    GST_INFO("Destroying CDM %p", m_cdm10);
+    GST_INFO("Destroying CDM %p", m_cdm11);
     if (m_timerId) {
         g_source_remove(m_timerId);
         m_timerId = 0;
     }
-    if (m_cdm10) {
+    if (m_cdm11) {
         // FIXME: Re-enable this.
-        // m_cdm10->Destroy();
-        m_cdm10 = nullptr;
+        // m_cdm11->Destroy();
+        m_cdm11 = nullptr;
     }
 }
 
@@ -266,10 +266,10 @@ struct OpenCDMSystem* opencdm_create_system(const char keySystem[])
         GST_INFO("CDM version: %s", getCdmVersionFunc());
 
     struct OpenCDMSystem* system = new OpenCDMSystem;
-    auto* cdm10 = static_cast<cdm::ContentDecryptionModule_10*>(
-        createCdmFunc(10, "com.widevine.alpha", 18, GetCdmHost, system));
-    GST_INFO("cdm10: %p", cdm10);
-    system->setCDM(cdm10);
+    auto* cdm11 = static_cast<cdm::ContentDecryptionModule_11*>(
+        createCdmFunc(11, "com.widevine.alpha", 18, GetCdmHost, system));
+    GST_INFO("cdm11: %p", cdm11);
+    system->setCDM(cdm11);
 
     bool allowDistinctiveIndentifier = true;
     bool allowPersistentState = true;
@@ -355,16 +355,16 @@ void OpenCDMSystem::processTimer(void* context)
 {
     g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&s_mutex);
     UNUSED_PARAM(locker);
-    GST_TRACE("Processing timer on CDM %p", m_cdm10);
-    if (m_cdm10)
-        m_cdm10->TimerExpired(context);
+    GST_TRACE("Processing timer on CDM %p", m_cdm11);
+    if (m_cdm11)
+        m_cdm11->TimerExpired(context);
     m_timerId = 0;
 }
 
 void OpenCDMSystem::SetTimer(int64_t delayMs, void* context)
 {
     static atomic<uint32_t> timerId;
-    if (!m_cdm10) {
+    if (!m_cdm11) {
         GST_TRACE("CDM gone");
         return;
     }
@@ -379,7 +379,7 @@ void OpenCDMSystem::SetTimer(int64_t delayMs, void* context)
 
 cdm::Time OpenCDMSystem::GetCurrentWallTime()
 {
-    return g_get_real_time() / 1000000.0;
+    return g_get_real_time() / 1100000.0;
 }
 
 void OpenCDMSystem::OnInitialized(bool success)
@@ -511,11 +511,11 @@ void OpenCDMSystem::EnableOutputProtection(uint32_t desiredProtectionMask)
 void OpenCDMSystem::QueryOutputProtectionStatus()
 {
     TRACE_MARKER;
-    if (m_cdm10) {
+    if (m_cdm11) {
         if (m_outputProtectionMask)
-            m_cdm10->OnQueryOutputProtectionStatus(cdm::kQuerySucceeded, cdm::kLinkTypeHDMI, *m_outputProtectionMask);
+            m_cdm11->OnQueryOutputProtectionStatus(cdm::kQuerySucceeded, cdm::kLinkTypeHDMI, *m_outputProtectionMask);
         else
-            m_cdm10->OnQueryOutputProtectionStatus(cdm::kQueryFailed, cdm::kLinkTypeHDMI, 0);
+            m_cdm11->OnQueryOutputProtectionStatus(cdm::kQueryFailed, cdm::kLinkTypeHDMI, 0);
     }
 }
 
@@ -535,8 +535,18 @@ cdm::FileIO* OpenCDMSystem::CreateFileIO(cdm::FileIOClient* client)
 void OpenCDMSystem::RequestStorageId(uint32_t version)
 {
     GST_INFO("Request for storage version %u", version);
-    if (m_cdm10)
-        m_cdm10->OnStorageId(version, nullptr, 0);
+    if (version >= 0x80000000) {
+        m_cdm11->OnStorageId(version, nullptr, 0);
+        return;
+    }
+
+    if (m_cdm11)
+      m_cdm11->OnStorageId(version, (const uint8_t*) "helloworld", 10);
+}
+
+void OpenCDMSystem::ReportMetrics(cdm::MetricName metric_name, uint64_t value)
+{
+  GST_DEBUG("Reporting metric %u with value %zu", metric_name, value);
 }
 
 OpenCDMError opencdm_construct_session(

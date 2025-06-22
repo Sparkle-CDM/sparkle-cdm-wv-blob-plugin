@@ -239,7 +239,7 @@ void OpenCDMSession::keysChanged(bool hasAdditionalUsableKey,
             g_assert_not_reached();
             return;
         }
-        Key key{ status, info.key_id, info.key_id_size, m_cdm10 };
+        Key key{ status, info.key_id, info.key_id_size, m_cdm11 };
 
         auto it = find_if(keyVector.begin(), keyVector.end(),
             [&info](const Key& containedKey) {

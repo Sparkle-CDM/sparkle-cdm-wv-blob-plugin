@@ -64,7 +64,7 @@ private:
         unsigned subSampleCount,
         GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock);
 
-    cdm::ContentDecryptionModule_10* m_cdm10{ nullptr };
+    cdm::ContentDecryptionModule_11* m_cdm11{ nullptr };
     bool m_prerolled;
     GstClockTime m_lastKnownPTS;
 

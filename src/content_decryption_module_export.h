@@ -13,11 +13,11 @@
 #define CDM_API __declspec(dllexport)
 #else
 #define CDM_API __declspec(dllimport)
-#endif // defined(CDM_IMPLEMENTATION)
+#endif  // defined(CDM_IMPLEMENTATION)
 
-#else // defined(_WIN32)
+#else  // defined(_WIN32)
 #define CDM_API __attribute__((visibility("default")))
-#endif // defined(_WIN32)
+#endif  // defined(_WIN32)
 
 // Define CDM_CLASS_API to export class types. We have to add visibility
 // attributes to make sure virtual tables in CDM consumer and CDM implementation
@@ -31,8 +31,8 @@
 #else
 #define CDM_CLASS_API
 #endif
-#else // defined(_WIN32)
+#else  // defined(_WIN32)
 #define CDM_CLASS_API __attribute__((visibility("default")))
-#endif // defined(_WIN32)
+#endif  // defined(_WIN32)
 
-#endif // CDM_CONTENT_DECRYPTION_MODULE_EXPORT_H_
+#endif  // CDM_CONTENT_DECRYPTION_MODULE_EXPORT_H_
