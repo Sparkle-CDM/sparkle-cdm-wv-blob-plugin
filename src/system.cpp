@@ -233,10 +233,32 @@ void OpenCDMSystem::destroyCDM()
 OpenCDMError opencdm_is_type_supported(const char keySystem[],
     const char mimeType[])
 {
-    // TODO: Also check mimeType
-    UNUSED_PARAM(mimeType);
     if (g_strcmp0(keySystem, "com.widevine.alpha") != 0)
-        return ERROR_FAIL;
+        return ERROR_KEYSYSTEM_NOT_SUPPORTED;
+
+    if (!mimeType)
+        return ERROR_NONE;
+
+    gchar* codecs_idx = g_strrstr(mimeType, "codecs=\"");
+    if (!codecs_idx)
+        return ERROR_NONE;
+
+    gchar* codecs = codecs_idx + 8;
+    GST_DEBUG("Checking codecs string %s", codecs);
+
+    static std::array<const char*, 4> allowed_codecs{ "avc1", "vp8", "vp9", "mp4a" };
+    bool has_supported_codec = false;
+    for (const auto& allowed_codec : allowed_codecs) {
+        if (g_str_has_prefix(codecs, allowed_codec)) {
+            has_supported_codec = true;
+            break;
+        }
+    }
+
+    if (!has_supported_codec) {
+        GST_DEBUG("Codec not supported");
+        return ERROR_KEYSYSTEM_NOT_SUPPORTED;
+    }
     return ERROR_NONE;
 }
 
