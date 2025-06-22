@@ -171,7 +171,7 @@ static GstCaps* transformCaps(GstBaseTransform* base, GstPadDirection direction,
 
         for (unsigned index = 0; !duplicate && index < size; ++index) {
             GstStructure* structure = gst_caps_get_structure(transformedCaps, index);
-            if (gst_structure_is_equal(structure, outgoingStructure))
+            if (gst_structure_has_name(structure, gst_structure_get_name(outgoingStructure)))
                 duplicate = true;
         }
 
@@ -189,6 +189,13 @@ static GstCaps* transformCaps(GstBaseTransform* base, GstPadDirection direction,
             GST_CAPS_INTERSECT_FIRST);
         gst_caps_unref(transformedCaps);
         transformedCaps = intersection;
+    }
+
+    // Filter out framerate from down-stream caps, because it's sometimes negative(?!).
+    if (!gst_caps_is_empty(transformedCaps))
+    {
+      auto s = gst_caps_get_structure(transformedCaps, 0);
+      gst_structure_remove_field(s, "framerate");
     }
 
     GST_DEBUG_OBJECT(base, "current src caps: %" GST_PTR_FORMAT,
