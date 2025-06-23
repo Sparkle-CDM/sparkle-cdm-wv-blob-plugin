@@ -128,13 +128,25 @@ static GstCaps* transformCaps(GstBaseTransform* base, GstPadDirection direction,
         g_autoptr(GstStructure) outgoingStructure = nullptr;
 
         if (direction == GST_PAD_SINK) {
-            if (!gst_structure_has_field(incomingStructure, "original-media-type"))
-                continue;
+            bool canDoPassthrough = false;
+            if (!gst_structure_has_field(incomingStructure, "original-media-type")) {
+                // Let's check compatibility with src pad caps to see if we can do passthrough.
+                g_autoptr(GstCaps) srcPadTemplateCaps = gst_pad_get_pad_template_caps(GST_BASE_TRANSFORM_SRC_PAD(base));
+                unsigned srcPadTemplateCapsSize = gst_caps_get_size(srcPadTemplateCaps);
+                for (unsigned j = 0; !canDoPassthrough && j < srcPadTemplateCapsSize; ++j)
+                    canDoPassthrough = gst_structure_can_intersect(incomingStructure, gst_caps_get_structure(srcPadTemplateCaps, j));
+
+                if (!canDoPassthrough)
+                    continue;
+            }
 
             outgoingStructure = gst_structure_copy(incomingStructure);
-            gst_structure_set_name(
-                outgoingStructure,
-                gst_structure_get_string(outgoingStructure, "original-media-type"));
+
+            if (!canDoPassthrough) {
+                gst_structure_set_name(
+                    outgoingStructure,
+                    gst_structure_get_string(outgoingStructure, "original-media-type"));
+            }
 
             // Filter out the DRM related fields from the down-stream caps.
             gst_structure_remove_fields(outgoingStructure, "protection-system",
@@ -151,21 +163,22 @@ static GstCaps* transformCaps(GstBaseTransform* base, GstPadDirection direction,
                 outgoingStructure = format;
         } else {
             outgoingStructure = gst_structure_copy(incomingStructure);
-            // Filter out the video related fields from the up-stream caps,
-            // because they are not relevant to the input caps of this element and
-            // can cause caps negotiation failures with adaptive bitrate streams.
-            gst_structure_remove_fields(outgoingStructure, "base-profile",
-                "codec_data", "height", "framerate", "level",
-                "pixel-aspect-ratio", "profile", "rate",
-                "width", nullptr);
+            if (!gst_base_transform_is_passthrough(base)) {
+                // Filter out the video related fields from the up-stream caps,
+                // because they are not relevant to the input caps of this element and
+                // can cause caps negotiation failures with adaptive bitrate streams.
+                gst_structure_remove_fields(outgoingStructure, "base-profile",
+                    "codec_data", "height", "framerate", "level",
+                    "pixel-aspect-ratio", "profile", "rate",
+                    "width", nullptr);
 
-            gst_structure_set(outgoingStructure, "protection-system", G_TYPE_STRING,
-                WIDEVINE_UUID, "original-media-type", G_TYPE_STRING,
-                gst_structure_get_name(incomingStructure), nullptr);
+                gst_structure_set(outgoingStructure, "protection-system", G_TYPE_STRING,
+                    WIDEVINE_UUID, "original-media-type", G_TYPE_STRING,
+                    gst_structure_get_name(incomingStructure), nullptr);
 
-            gst_structure_set_name(outgoingStructure, encryptionScheme);
+                gst_structure_set_name(outgoingStructure, encryptionScheme);
+            }
         }
-
         bool duplicate = false;
         unsigned size = gst_caps_get_size(transformedCaps);
 
@@ -192,10 +205,9 @@ static GstCaps* transformCaps(GstBaseTransform* base, GstPadDirection direction,
     }
 
     // Filter out framerate from down-stream caps, because it's sometimes negative(?!).
-    if (!gst_caps_is_empty(transformedCaps))
-    {
-      auto s = gst_caps_get_structure(transformedCaps, 0);
-      gst_structure_remove_field(s, "framerate");
+    if (!gst_caps_is_empty(transformedCaps)) {
+        auto s = gst_caps_get_structure(transformedCaps, 0);
+        gst_structure_remove_field(s, "framerate");
     }
 
     GST_DEBUG_OBJECT(base, "current src caps: %" GST_PTR_FORMAT,
@@ -439,15 +451,32 @@ static void spkl_decryptor_dispose(GObject* object)
     auto* self = SPKL_DECRYPTOR(object);
 
     if (self->decoder) {
-        auto* structure = gst_caps_get_structure(self->currentSrcCaps, 0);
-        const char* mediaType = gst_structure_get_name(structure);
-        self->decoder->resetDecoder(mediaType);
+        if (self->currentSrcCaps && !gst_caps_is_empty(self->currentSrcCaps)) {
+            auto* structure = gst_caps_get_structure(self->currentSrcCaps, 0);
+            const char* mediaType = gst_structure_get_name(structure);
+            self->decoder->resetDecoder(mediaType);
+        }
         delete self->decoder;
     }
 
-    gst_caps_unref(self->currentSrcCaps);
+    gst_clear_caps(&self->currentSrcCaps);
     g_cond_clear(&self->cdmAttachmentCondition);
     g_mutex_clear(&self->cdmAttachmentMutex);
+}
+
+static gboolean acceptCaps(GstBaseTransform* trans, GstPadDirection direction, GstCaps* caps)
+{
+    gboolean result = GST_BASE_TRANSFORM_CLASS(parent_class)->accept_caps(trans, direction, caps);
+
+    if (result || direction == GST_PAD_SRC)
+        return result;
+
+    g_autoptr(GstCaps) srcPadTemplateCaps = gst_pad_get_pad_template_caps(GST_BASE_TRANSFORM_SRC_PAD(trans));
+    result = gst_caps_can_intersect(caps, srcPadTemplateCaps);
+    GST_TRACE_OBJECT(trans, "attempted to match %" GST_PTR_FORMAT " with the src pad template caps %" GST_PTR_FORMAT " to see if we can go passthrough mode, result %d",
+        caps, srcPadTemplateCaps, result);
+
+    return result;
 }
 
 static void spkl_decryptor_class_init(SparkleBlobDecryptorClass* klass)
@@ -461,6 +490,8 @@ static void spkl_decryptor_class_init(SparkleBlobDecryptorClass* klass)
     baseTransformClass->transform_ip_on_passthrough = FALSE;
     baseTransformClass->sink_event = GST_DEBUG_FUNCPTR(sinkEventHandler);
     baseTransformClass->propose_allocation = GST_DEBUG_FUNCPTR(proposeAllocation);
+    baseTransformClass->passthrough_on_same_caps = TRUE;
+    baseTransformClass->accept_caps = GST_DEBUG_FUNCPTR(acceptCaps);
 
     GstElementClass* elementClass = GST_ELEMENT_CLASS(klass);
     gst_element_class_add_pad_template(
