@@ -10,7 +10,7 @@ GST_DEBUG_CATEGORY_STATIC(spkl_decryptor_decoder_debug_category);
 G_DEFINE_TYPE_WITH_CODE(
     SparkleDecryptorDecoder, spkl_decryptor_decoder, GST_TYPE_BIN,
     GST_DEBUG_CATEGORY_INIT(spkl_decryptor_decoder_debug_category,
-        "spkldecryptordec", 0,
+        "sprklwvdecryptordec", 0,
         "Sparkle CDM decryptor bin"););
 
 static GstStaticPadTemplate sinkTemplate = GST_STATIC_PAD_TEMPLATE(
