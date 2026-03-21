@@ -57,8 +57,8 @@ void CDMWideVineVideoFrame::makeItBlack(cdm::Size size, int64_t timestamp)
 
 void CDMWideVineVideoFrame::updateGstBuffer(GstBuffer* buffer)
 {
-    GstMemory* mem = reinterpret_cast<CDMWideVineBuffer*>(m_buffer)->gstMemory();
-    gst_buffer_replace_all_memory(buffer, gst_memory_copy(mem, 0, -1));
+    GstMemory* mem = reinterpret_cast<CDMWideVineBuffer*>(m_buffer)->stealGstMemory();
+    gst_buffer_replace_all_memory(buffer, mem);
 
     gsize offsets[3] = { m_planeOffsets[cdm::VideoPlane::kYPlane],
         m_planeOffsets[cdm::VideoPlane::kUPlane],

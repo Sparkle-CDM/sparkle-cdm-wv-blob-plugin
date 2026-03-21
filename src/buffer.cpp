@@ -56,6 +56,17 @@ void CDMWideVineBuffer::Destroy()
     m_mapped = false;
 }
 
+GstMemory* CDMWideVineBuffer::stealGstMemory()
+{
+    if (m_mapped)
+        gst_memory_unmap(m_memory, &m_mapInfo);
+
+    GstMemory* result = m_memory;
+    m_memory = nullptr;
+    m_mapped = false;
+    return result;
+}
+
 uint32_t CDMWideVineBuffer::Capacity() const
 {
     if (!m_memory)

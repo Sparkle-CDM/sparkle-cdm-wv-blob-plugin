@@ -36,8 +36,8 @@ public:
     uint8_t* Data() override;
     void SetSize(uint32_t size) override;
     uint32_t Size() const override;
-    GstMemory* gstMemory() { return m_memory; };
-
+    GstMemory* gstMemory() const { return m_memory; }
+    GstMemory* stealGstMemory();
 private:
     GstMemory* m_memory;
     bool m_mapped;
