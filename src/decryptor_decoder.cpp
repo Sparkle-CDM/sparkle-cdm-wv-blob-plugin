@@ -18,6 +18,8 @@ static GstStaticPadTemplate sinkTemplate = GST_STATIC_PAD_TEMPLATE(
     GST_STATIC_CAPS(
         "application/x-cenc, original-media-type=(string)video/x-h264, "
         "protection-system=(string)" WIDEVINE_UUID ";"
+        "application/x-cenc, original-media-type=(string)video/x-av1, "
+        "protection-system=(string)" WIDEVINE_UUID ";"
         "application/x-cenc, original-media-type=(string)video/x-vp9, "
         "protection-system=(string)" WIDEVINE_UUID ";"
         "application/x-cbcs, original-media-type=(string)video/x-h264, "

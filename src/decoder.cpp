@@ -27,6 +27,7 @@
 
 #include <glib.h>
 #include <gst/audio/audio.h>
+#include <gst/base/gstbitreader.h>
 #include <gst/base/gstbytewriter.h>
 #include <gst/pbutils/codec-utils.h>
 #include <gst/video/video.h>
@@ -273,8 +274,45 @@ bool Decoder::ensureVideoDecoderInitialized(const GstStructure* structure, const
                 videoDecoderConfig.profile = cdm::VideoCodecProfile::kVP9Profile3;
         } else
             videoDecoderConfig.profile = cdm::VideoCodecProfile::kProfileNotNeeded;
+    } else if (!strcmp(mediaType, "video/x-av1")) {
+        GST_INFO("Preparing to decode AV1");
+        videoDecoderConfig.codec = cdm::VideoCodec::kCodecAv1;
+        GstBuffer* codecData;
+        if (gst_structure_get(structure, "codec_data", GST_TYPE_BUFFER, &codecData,
+                nullptr)) {
+            GstMapInfo mapInfo = GST_MAP_INFO_INIT;
+
+            if (gst_buffer_map(codecData, &mapInfo, GST_MAP_READ)) {
+                GstBitReader br;
+                guint32 value;
+                guint8 profile;
+                gst_bit_reader_init(&br, mapInfo.data, mapInfo.size);
+                gst_bit_reader_get_bits_uint32(&br, &value, 1); // marker
+                gst_bit_reader_get_bits_uint32(&br, &value, 7); // version
+                gst_bit_reader_get_bits_uint8(&br, &profile, 3); // seq_profile
+                switch (profile) {
+                case 0:
+                    videoDecoderConfig.profile = cdm::VideoCodecProfile::kAv1ProfileMain;
+                    break;
+                case 1:
+                    videoDecoderConfig.profile = cdm::VideoCodecProfile::kAv1ProfileHigh;
+                    break;
+                case 2:
+                    videoDecoderConfig.profile = cdm::VideoCodecProfile::kAv1ProfilePro;
+                    break;
+                }
+                videoDecoderConfig.extra_data = reinterpret_cast<uint8_t*>(mapInfo.data);
+                videoDecoderConfig.extra_data_size = mapInfo.size;
+                gst_buffer_unmap(codecData, &mapInfo);
+            }
+            gst_buffer_unref(codecData);
+        } else {
+            videoDecoderConfig.extra_data = nullptr;
+            videoDecoderConfig.extra_data_size = 0;
+            videoDecoderConfig.profile = cdm::VideoCodecProfile::kProfileNotNeeded;
+        }
     } else {
-        GST_INFO("TODO support %s codec", mediaType);
+        GST_FIXME("Missing support for %s codec", mediaType);
         return false;
     }
 

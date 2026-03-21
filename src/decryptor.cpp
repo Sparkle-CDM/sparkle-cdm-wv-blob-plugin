@@ -45,16 +45,19 @@ static GstStaticPadTemplate sinkTemplate = GST_STATIC_PAD_TEMPLATE(
                     "protection-system=(string)" WIDEVINE_UUID ";"
                     "application/x-cenc, original-media-type=(string)audio/x-opus, "
                     "protection-system=(string)" WIDEVINE_UUID ";"
+                    "application/x-cenc, original-media-type=(string)video/x-av1, "
+                    "protection-system=(string)" WIDEVINE_UUID ";"
                     "application/x-cenc, original-media-type=(string)audio/mp4; "
                     "application/x-cenc, original-media-type=(string)video/x-h264; "
                     "application/x-cenc, original-media-type=(string)video/x-vp8; "
                     "application/x-cenc, original-media-type=(string)video/x-vp9; "
                     "application/x-cenc, original-media-type=(string)audio/mpeg; "
-                    "application/x-cenc, original-media-type=(string)audio/x-opus"));
+                    "application/x-cenc, original-media-type=(string)audio/x-opus;"
+                    "application/x-cenc, original-media-type=(string)video/x-av1"));
 
 static GstStaticPadTemplate srcTemplate = GST_STATIC_PAD_TEMPLATE(
     "src", GST_PAD_SRC, GST_PAD_ALWAYS,
-    GST_STATIC_CAPS("video/x-vp8; video/x-vp9; audio/mp4; audio/x-opus; audio/mpeg; video/x-h264; video/x-raw, "
+    GST_STATIC_CAPS("video/x-vp8; video/x-vp9; audio/mp4; audio/x-opus; audio/mpeg; video/x-h264; video/x-av1; video/x-raw, "
                     "format=(string)I420;"));
 
 #define spkl_decryptor_parent_class parent_class
