@@ -55,7 +55,7 @@ cdm::ContentDecryptionModule_11* cdmForKey(GstBuffer* keyIDBuffer)
             auto& keyVector = it.second;
             auto it2 = std::find_if(keyVector.begin(), keyVector.end(),
                 [&mapInfo](const Key& containedKey) {
-                    return containedKey.keyIdSize == mapInfo.size && !memcmp(containedKey.keyId, mapInfo.data, containedKey.keyIdSize);
+                    return containedKey.keyId.size() == mapInfo.size && !memcmp(containedKey.keyId.data(), mapInfo.data, containedKey.keyId.size_bytes());
                 });
             if (it2 != keyVector.end()) {
                 result = it2->cdm11;
@@ -518,7 +518,7 @@ bool Decoder::provisioned(GstBuffer* keyIDBuffer) const
     for (const auto& [_, keyVector] : keymap) {
         auto it2 = std::find_if(keyVector.begin(), keyVector.end(),
             [&mapInfo](const Key& containedKey) {
-                return containedKey.keyIdSize == mapInfo.size && !memcmp(containedKey.keyId, mapInfo.data, containedKey.keyIdSize) && (containedKey.status == Usable || containedKey.status == OutputRestricted);
+                return containedKey.keyId.size() == mapInfo.size && !memcmp(containedKey.keyId.data(), mapInfo.data, containedKey.keyId.size_bytes()) && (containedKey.status == Usable || containedKey.status == OutputRestricted);
             });
         if (it2 != keyVector.end()) {
             result = true;

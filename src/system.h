@@ -34,13 +34,13 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include <sprkl/sprkl-cdm.h>
 
 #include "common.h"
 
 struct Key {
     KeyStatus status;
-    const uint8_t* keyId;
-    uint32_t keyIdSize;
+    std::span<const uint8_t> keyId;
     cdm::ContentDecryptionModule_11* cdm11;
 };
 
@@ -63,12 +63,14 @@ private:
     cdm::ContentDecryptionModule_11* m_cdm11{ nullptr };
 };
 
-struct OpenCDMSystem : public cdm::Host_11 {
-    OpenCDMSystem();
-    OpenCDMSystem(const OpenCDMSystem&) = default;
-    OpenCDMSystem(OpenCDMSystem&&) = default;
-    OpenCDMSystem& operator=(OpenCDMSystem&&) = default;
-    OpenCDMSystem& operator=(const OpenCDMSystem&) = default;
+class WVCDMSystem : public SparkleCDMSystem, public cdm::Host_11 {
+public:
+    WVCDMSystem();
+    ~WVCDMSystem();
+    WVCDMSystem(const WVCDMSystem&) = default;
+    WVCDMSystem(WVCDMSystem&&) = default;
+    WVCDMSystem& operator=(WVCDMSystem&&) = default;
+    WVCDMSystem& operator=(const WVCDMSystem&) = default;
 
     cdm::ContentDecryptionModule_11* cdm() { return m_cdm11; }
     void setCDM(cdm::ContentDecryptionModule_11* cdm)
@@ -78,6 +80,11 @@ struct OpenCDMSystem : public cdm::Host_11 {
         state.setCDM(cdm);
     }
     void destroyCDM();
+
+    // SparkleCDMSystem interface
+    OpenCDMBool supportsServerCertificate() final;
+    OpenCDMError setServerCertificate(std::span<const uint8_t>) final;
+    OpenCDMError constructSession(const LicenseType, const char initDataType[], std::span<const uint8_t> initData, std::span<const uint8_t> cdmData, OpenCDMSessionCallbacks*, void*, SparkleCDMSession**) final;
 
     // Returns a Buffer* containing non-zero members upon success, or nullptr on
     // failure. The caller owns the Buffer* after this call. The buffer is not

@@ -44,7 +44,7 @@ static void* GetCdmHost(int hostInterfaceVersion, void* userData)
     if (!userData)
         return nullptr;
 
-    auto* system = static_cast<OpenCDMSystem*>(userData);
+    auto* system = static_cast<WVCDMSystem*>(userData);
 
     switch (hostInterfaceVersion) {
     case cdm::Host_11::kVersion:
@@ -92,7 +92,7 @@ static void closeLibrary()
 static void loadLibrary(GError** error)
 {
     if (!gst_init_check(nullptr, nullptr, error))
-       return;
+        return;
 
     GST_DEBUG_CATEGORY_INIT(sparkle_debug_category, "sprklwvblob", 0,
         "Sparkle-CDM Widevine blob");
@@ -166,35 +166,35 @@ WideVineState::WideVineState()
 {
 }
 
-static vector<OpenCDMSession*> s_sessions;
+static vector<WVCDMSession*> s_sessions;
 struct SessionLoaderMapping {
     uint32_t promiseId;
-    OpenCDMSession* session;
+    WVCDMSession* session;
 };
 static vector<SessionLoaderMapping> s_sessionLoaderMapping;
 
-optional<OpenCDMSession*> getSessionWithID(string sessionId)
+optional<WVCDMSession*> getSessionWithID(string sessionId)
 {
     for (auto& item : s_sessions) {
-        if (item->id() == sessionId)
+        if (item->getId() == sessionId)
             return item;
     }
     return nullopt;
 }
 
-void registerSession(OpenCDMSession* session, string id)
+void registerSession(WVCDMSession* session, string&& id)
 {
     TRACE_MARKER;
-    session->setID(id);
+    session->setID(std::move(id));
     s_sessions.push_back(session);
 }
 
-void registerSessionLoader(uint32_t promiseId, OpenCDMSession* session)
+void registerSessionLoader(uint32_t promiseId, WVCDMSession* session)
 {
     s_sessionLoaderMapping.push_back(SessionLoaderMapping{ promiseId, session });
 }
 
-OpenCDMSession* getSessionForPromiseID(uint32_t promiseId)
+WVCDMSession* getSessionForPromiseID(uint32_t promiseId)
 {
     optional<SessionLoaderMapping> sessionItem;
     size_t position = 0;
@@ -205,7 +205,7 @@ OpenCDMSession* getSessionForPromiseID(uint32_t promiseId)
         }
         ++position;
     }
-    OpenCDMSession* session = nullptr;
+    WVCDMSession* session = nullptr;
     if (sessionItem) {
         session = sessionItem->session;
         s_sessionLoaderMapping.erase(s_sessionLoaderMapping.begin() + position);
@@ -214,12 +214,12 @@ OpenCDMSession* getSessionForPromiseID(uint32_t promiseId)
     return session;
 }
 
-OpenCDMSystem::OpenCDMSystem()
+WVCDMSystem::WVCDMSystem()
 {
     GST_INFO("Initialized Widevine CDM: %p", this);
 }
 
-void OpenCDMSystem::destroyCDM()
+WVCDMSystem::~WVCDMSystem()
 {
     GST_INFO("Destroying CDM %p", m_cdm11);
     if (m_timerId) {
@@ -227,10 +227,14 @@ void OpenCDMSystem::destroyCDM()
         m_timerId = 0;
     }
     if (m_cdm11) {
-        // FIXME: Re-enable this.
-        // m_cdm11->Destroy();
+        m_cdm11->Destroy();
         m_cdm11 = nullptr;
     }
+}
+
+OpenCDMBool WVCDMSystem::supportsServerCertificate()
+{
+    return OPENCDM_BOOL_TRUE;
 }
 
 OpenCDMError opencdm_is_type_supported(const char keySystem[],
@@ -265,7 +269,7 @@ OpenCDMError opencdm_is_type_supported(const char keySystem[],
     return ERROR_NONE;
 }
 
-struct OpenCDMSystem* opencdm_create_system(const char keySystem[])
+SparkleCDMSystem* sprkl_cdm_create_system(const char keySystem[])
 {
     g_assert(g_str_equal(keySystem, "com.widevine.alpha"));
 
@@ -290,7 +294,7 @@ struct OpenCDMSystem* opencdm_create_system(const char keySystem[])
     else
         GST_INFO("CDM version: %s", getCdmVersionFunc());
 
-    struct OpenCDMSystem* system = new OpenCDMSystem;
+    auto system = new WVCDMSystem;
     auto* cdm11 = static_cast<cdm::ContentDecryptionModule_11*>(
         createCdmFunc(11, "com.widevine.alpha", 18, GetCdmHost, system));
     GST_INFO("cdm11: %p", cdm11);
@@ -300,61 +304,41 @@ struct OpenCDMSystem* opencdm_create_system(const char keySystem[])
     bool allowPersistentState = false;
     system->cdm()->Initialize(allowDistinctiveIdentifier, allowPersistentState,
         false);
-    return system;
+    return static_cast<SparkleCDMSystem*>(system);
 }
 
-OpenCDMError opencdm_destruct_system(struct OpenCDMSystem* system)
+OpenCDMError sprkl_cdm_destruct_system(SparkleCDMSystem* system)
 {
     TRACE_MARKER;
     if (!system)
         return ERROR_NONE;
 
-    // FIXME: Re-enable this.
-    // system->destroyCDM();
+    delete static_cast<WVCDMSystem*>(system);
     return ERROR_NONE;
 }
 
-OpenCDMBool opencdm_system_supports_server_certificate(struct OpenCDMSystem*)
-{
-    return OPENCDM_BOOL_TRUE;
-}
-
-struct OpenCDMSession* opencdm_get_system_session(struct OpenCDMSystem*,
-    const uint8_t keyId[],
-    const uint8_t length,
-    const uint32_t waitTime)
-{
-    UNUSED_PARAM(keyId);
-    UNUSED_PARAM(length);
-    UNUSED_PARAM(waitTime);
-    TRACE_MARKER;
-    return nullptr;
-}
-
-OpenCDMError opencdm_system_set_server_certificate(
-    struct OpenCDMSystem* system, const uint8_t serverCertificate[],
-    const uint16_t serverCertificateLength)
+OpenCDMError WVCDMSystem::setServerCertificate(std::span<const uint8_t> certificate)
 {
     TRACE_MARKER;
     g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&s_mutex);
     UNUSED_PARAM(locker);
 
     uint32_t promiseId = WideVineState::singleton().generateNewPromise();
-    GST_MEMDUMP("server certificate", serverCertificate, serverCertificateLength);
+    GST_MEMDUMP("server certificate", certificate.data(), certificate.size_bytes());
 
-    if (system->cdm())
-        system->cdm()->SetServerCertificate(promiseId, serverCertificate,
-            serverCertificateLength);
+    if (auto cdm = this->cdm())
+        cdm->SetServerCertificate(promiseId, certificate.data(),
+            certificate.size_bytes());
     return ERROR_NONE;
 }
 
-cdm::Buffer* OpenCDMSystem::Allocate(uint32_t capacity)
+cdm::Buffer* WVCDMSystem::Allocate(uint32_t capacity)
 {
     return m_buffer ? m_buffer : new CDMWideVineBuffer(capacity);
 }
 
 struct TimerCallbackData {
-    TimerCallbackData(uint32_t id, OpenCDMSystem* instance, void* context)
+    TimerCallbackData(uint32_t id, WVCDMSystem* instance, void* context)
         : id(id)
         , instance(instance)
         , context(context)
@@ -362,7 +346,7 @@ struct TimerCallbackData {
     }
 
     uint32_t id;
-    OpenCDMSystem* instance;
+    WVCDMSystem* instance;
     void* context;
 };
 
@@ -376,7 +360,7 @@ static gboolean processTimerCallback(gpointer userData)
     return G_SOURCE_REMOVE;
 }
 
-void OpenCDMSystem::processTimer(void* context)
+void WVCDMSystem::processTimer(void* context)
 {
     g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&s_mutex);
     UNUSED_PARAM(locker);
@@ -386,7 +370,7 @@ void OpenCDMSystem::processTimer(void* context)
     m_timerId = 0;
 }
 
-void OpenCDMSystem::SetTimer(int64_t delayMs, void* context)
+void WVCDMSystem::SetTimer(int64_t delayMs, void* context)
 {
     static atomic<uint32_t> timerId;
     if (!m_cdm11) {
@@ -402,17 +386,17 @@ void OpenCDMSystem::SetTimer(int64_t delayMs, void* context)
         data.release());
 }
 
-cdm::Time OpenCDMSystem::GetCurrentWallTime()
+cdm::Time WVCDMSystem::GetCurrentWallTime()
 {
     return g_get_real_time() / 1100000.0;
 }
 
-void OpenCDMSystem::OnInitialized(bool success)
+void WVCDMSystem::OnInitialized(bool success)
 {
     GST_INFO("Initialized: %d", success);
 }
 
-void OpenCDMSystem::OnResolveKeyStatusPromise(uint32_t promiseId,
+void WVCDMSystem::OnResolveKeyStatusPromise(uint32_t promiseId,
     cdm::KeyStatus keyStatus)
 {
     UNUSED_PARAM(promiseId);
@@ -420,7 +404,7 @@ void OpenCDMSystem::OnResolveKeyStatusPromise(uint32_t promiseId,
     TRACE_MARKER;
 }
 
-void OpenCDMSystem::OnResolveNewSessionPromise(uint32_t promiseId,
+void WVCDMSystem::OnResolveNewSessionPromise(uint32_t promiseId,
     const char* sessionIdData,
     uint32_t sessionIdSize)
 {
@@ -428,10 +412,10 @@ void OpenCDMSystem::OnResolveNewSessionPromise(uint32_t promiseId,
     string sessionId{ sessionIdData, sessionIdSize };
     auto* session = getSessionForPromiseID(promiseId);
     if (session)
-        registerSession(session, sessionId);
+        registerSession(session, std::move(sessionId));
 }
 
-void OpenCDMSystem::OnResolvePromise(uint32_t promiseId)
+void WVCDMSystem::OnResolvePromise(uint32_t promiseId)
 {
     GST_INFO("Promise %u resolved", promiseId);
     auto* session = getSessionForPromiseID(promiseId);
@@ -439,7 +423,7 @@ void OpenCDMSystem::OnResolvePromise(uint32_t promiseId)
         session->promiseResolved(promiseId);
 }
 
-void OpenCDMSystem::OnRejectPromise(uint32_t promiseId,
+void WVCDMSystem::OnRejectPromise(uint32_t promiseId,
     cdm::Exception exception,
     uint32_t systemCode,
     const char* errorMessage,
@@ -457,7 +441,7 @@ void OpenCDMSystem::OnRejectPromise(uint32_t promiseId,
         GST_WARNING("No session for promise %u", promiseId);
 }
 
-void OpenCDMSystem::OnSessionMessage(const char* sessionIdData,
+void WVCDMSystem::OnSessionMessage(const char* sessionIdData,
     uint32_t sessionIdSize,
     cdm::MessageType messageType,
     const char* message,
@@ -472,7 +456,7 @@ void OpenCDMSystem::OnSessionMessage(const char* sessionIdData,
         session.value()->processMessage(messageType, message, messageSize);
 }
 
-void OpenCDMSystem::OnSessionKeysChange(const char* sessionIdData,
+void WVCDMSystem::OnSessionKeysChange(const char* sessionIdData,
     uint32_t sessionIdSize,
     bool hasAdditionalUsableKey,
     const cdm::KeyInformation* keysInfo,
@@ -486,7 +470,7 @@ void OpenCDMSystem::OnSessionKeysChange(const char* sessionIdData,
             keysInfoCount);
 }
 
-void OpenCDMSystem::OnExpirationChange(const char* sessionIdData,
+void WVCDMSystem::OnExpirationChange(const char* sessionIdData,
     uint32_t sessionIdSize,
     cdm::Time newExpiryTime)
 {
@@ -504,7 +488,7 @@ void OpenCDMSystem::OnExpirationChange(const char* sessionIdData,
         (*session)->expirationChanged(newExpiryTime);
 }
 
-void OpenCDMSystem::OnSessionClosed(const char* sessionIdData,
+void WVCDMSystem::OnSessionClosed(const char* sessionIdData,
     uint32_t sessionIdSize)
 {
     TRACE_MARKER;
@@ -514,7 +498,7 @@ void OpenCDMSystem::OnSessionClosed(const char* sessionIdData,
         session.value()->sessionClosed();
 }
 
-void OpenCDMSystem::SendPlatformChallenge(const char* serviceId,
+void WVCDMSystem::SendPlatformChallenge(const char* serviceId,
     uint32_t serviceIdSize,
     const char* challenge,
     uint32_t challengeSize)
@@ -526,14 +510,14 @@ void OpenCDMSystem::SendPlatformChallenge(const char* serviceId,
     TRACE_MARKER;
 }
 
-void OpenCDMSystem::EnableOutputProtection(uint32_t desiredProtectionMask)
+void WVCDMSystem::EnableOutputProtection(uint32_t desiredProtectionMask)
 {
     TRACE_MARKER;
     *m_outputProtectionMask = desiredProtectionMask;
     QueryOutputProtectionStatus();
 }
 
-void OpenCDMSystem::QueryOutputProtectionStatus()
+void WVCDMSystem::QueryOutputProtectionStatus()
 {
     TRACE_MARKER;
     if (m_cdm11) {
@@ -544,7 +528,7 @@ void OpenCDMSystem::QueryOutputProtectionStatus()
     }
 }
 
-void OpenCDMSystem::OnDeferredInitializationDone(cdm::StreamType streamType,
+void WVCDMSystem::OnDeferredInitializationDone(cdm::StreamType streamType,
     cdm::Status decoderStatus)
 {
     UNUSED_PARAM(streamType);
@@ -552,12 +536,12 @@ void OpenCDMSystem::OnDeferredInitializationDone(cdm::StreamType streamType,
     TRACE_MARKER;
 }
 
-cdm::FileIO* OpenCDMSystem::CreateFileIO(cdm::FileIOClient* client)
+cdm::FileIO* WVCDMSystem::CreateFileIO(cdm::FileIOClient* client)
 {
     return new CDMWideVineFileIO(client);
 }
 
-void OpenCDMSystem::RequestStorageId(uint32_t version)
+void WVCDMSystem::RequestStorageId(uint32_t version)
 {
     GST_INFO("Request for storage version %u", version);
     if (version >= 0x80000000) {
@@ -566,32 +550,30 @@ void OpenCDMSystem::RequestStorageId(uint32_t version)
     }
 
     if (m_cdm11)
-      m_cdm11->OnStorageId(version, (const uint8_t*) "helloworld", 10);
+        m_cdm11->OnStorageId(version, (const uint8_t*)"helloworld", 10);
 }
 
-void OpenCDMSystem::ReportMetrics(cdm::MetricName metric_name, uint64_t value)
+void WVCDMSystem::ReportMetrics(cdm::MetricName metric_name, uint64_t value)
 {
-  GST_DEBUG("Reporting metric %u with value %zu", metric_name, value);
+    GST_DEBUG("Reporting metric %u with value %zu", metric_name, value);
 }
 
-OpenCDMError opencdm_construct_session(
-    struct OpenCDMSystem* system, const LicenseType licenseType,
-    const char initDataType[], const uint8_t initData[],
-    const uint16_t initDataLength, const uint8_t CDMData[],
-    const uint16_t CDMDataLength, OpenCDMSessionCallbacks* callbacks,
-    void* userData, struct OpenCDMSession** session)
+OpenCDMError WVCDMSystem::constructSession(const LicenseType licenseType,
+    const char initDataType[], std::span<const uint8_t> initData,
+    std::span<const uint8_t> CDMData, OpenCDMSessionCallbacks* callbacks, void* userData,
+    SparkleCDMSession** sprklSession)
 {
     TRACE_MARKER;
     g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&s_mutex);
     UNUSED_PARAM(locker);
 
-    *session = new OpenCDMSession(system, initDataType, initData, initDataLength,
-        CDMData, CDMDataLength, licenseType, callbacks,
+    auto session = new WVCDMSession(initDataType, licenseType, initData,
+        CDMData, callbacks,
         userData);
 
     if (memcmp(&initData[12], wideVineCencSystemId, wideVineCencSystemIdSize) != 0) {
         GST_DEBUG("Invalid systemID, skipping internal CDM session creation");
-        (*session)->setID("Foo");
+        // session->setID("Foo");
         return ERROR_NONE;
     }
 
@@ -599,9 +581,9 @@ OpenCDMError opencdm_construct_session(
     cdm::SessionType sessionType = sessionTypeFromLicenseType(licenseType);
     cdm::InitDataType cdmInitDataType;
 
-    registerSessionLoader(promiseId, *session);
+    registerSessionLoader(promiseId, session);
 
-    auto* cdm = (*session)->cdm();
+    auto cdm = this->cdm();
     GST_INFO(
         "Requesting license with CDM instance %p. Init data type: %s, promise: "
         "%u",
@@ -617,9 +599,11 @@ OpenCDMError opencdm_construct_session(
         return ERROR_FAIL;
     }
 
-    GST_MEMDUMP("license request data", initData, initDataLength);
-    if (cdm)
-        cdm->CreateSessionAndGenerateRequest(
-            promiseId, sessionType, cdmInitDataType, initData, initDataLength);
+    GST_MEMDUMP("license request data", initData.data(), initData.size_bytes());
+    if (cdm) {
+        session->setCDM(cdm);
+        cdm->CreateSessionAndGenerateRequest(promiseId, sessionType, cdmInitDataType, initData.data(), initData.size_bytes());
+    }
+    *sprklSession = static_cast<SparkleCDMSession*>(session);
     return ERROR_NONE;
 }

@@ -33,50 +33,41 @@
 
 using namespace std;
 
-OpenCDMSession::OpenCDMSession(
-    OpenCDMSystem* system, const std::string& initDataType,
-    const uint8_t* pbInitData, const uint16_t cbInitData,
-    const uint8_t* pbCustomData, const uint16_t cbCustomData,
-    const LicenseType licenseType, OpenCDMSessionCallbacks* callbacks,
+WVCDMSession::WVCDMSession(const char initDataType[],
+    const LicenseType licenseType, std::span<const uint8_t> initData,
+    std::span<const uint8_t> CDMData,
+    OpenCDMSessionCallbacks* callbacks,
     void* userData)
     : _sessionId()
     , _callbacks(callbacks)
     , _userData(userData)
-    , _system(system)
     , m_licenseType(licenseType)
 {
     UNUSED_PARAM(initDataType);
-    UNUSED_PARAM(pbInitData);
-    UNUSED_PARAM(cbInitData);
-    UNUSED_PARAM(pbCustomData);
-    UNUSED_PARAM(cbCustomData);
-    setCDM(_system->cdm());
+    UNUSED_PARAM(initData);
+    UNUSED_PARAM(CDMData);
     m_decoder = new Decoder;
 }
 
-OpenCDMError opencdm_destruct_session(struct OpenCDMSession* session)
+WVCDMSession::~WVCDMSession()
 {
-    TRACE_MARKER;
-    opencdm_session_close(session);
-    return ERROR_NONE;
+    delete m_decoder;
 }
 
-const char* opencdm_session_id(const struct OpenCDMSession* session)
+OpenCDMError sprkl_cdm_destruct_session(SparkleCDMSession* session)
 {
-    GST_INFO("Session ID: %s", session->cid());
-    return session->cid();
+    return static_cast<WVCDMSession*>(session)->close();
 }
 
-KeyStatus opencdm_session_status(const struct OpenCDMSession* session,
-    const uint8_t keyId[], const uint8_t length)
+KeyStatus WVCDMSession::status(std::span<const uint8_t> keyId)
 {
     TRACE_MARKER;
-    auto changedKeys = session->changedKeys();
+    auto changedKeys = this->changedKeys();
     if (changedKeys == nullopt)
         return InternalError;
 
     for (auto& item : *changedKeys)
-        if (item.keyIdSize == length && !memcmp(keyId, item.keyId, length)) {
+        if (item.keyId.size() == keyId.size() && !memcmp(keyId.data(), item.keyId.data(), keyId.size_bytes())) {
             GST_INFO("Key status: %d", item.status);
             return item.status;
         }
@@ -84,82 +75,97 @@ KeyStatus opencdm_session_status(const struct OpenCDMSession* session,
     return InternalError;
 }
 
-OpenCDMError opencdm_session_load(struct OpenCDMSession* session)
+uint32_t WVCDMSession::hasKeyId(std::span<const uint8_t> keyId)
 {
     TRACE_MARKER;
-    cdm::SessionType sessionType = sessionTypeFromLicenseType(session->licenseType());
+    auto changedKeys = this->changedKeys();
+    if (changedKeys == nullopt)
+        return 0;
+
+    for (auto& item : *changedKeys)
+        if (item.keyId.size() == keyId.size() && !memcmp(keyId.data(), item.keyId.data(), keyId.size_bytes())) {
+            GST_INFO("Key status: %d", item.status);
+            return 1;
+        }
+
+    return 0;
+}
+
+OpenCDMError WVCDMSession::load()
+{
+    TRACE_MARKER;
+    cdm::SessionType sessionType = sessionTypeFromLicenseType(licenseType());
     uint32_t promiseId = WideVineState::singleton().generateNewPromise();
     GST_INFO("Loading session with promise %u", promiseId);
-    if (session->cdm())
-        session->cdm()->LoadSession(promiseId, sessionType, session->id().data(),
-            session->id().length());
+    if (auto cdm = this->cdm())
+        cdm->LoadSession(promiseId, sessionType, _sessionId.data(),
+            _sessionId.length());
     return ERROR_NONE;
 }
 
-OpenCDMError opencdm_session_update(struct OpenCDMSession* session,
-    const uint8_t keyMessage[],
-    const uint16_t keyLength)
+OpenCDMError WVCDMSession::update(std::span<const uint8_t> message)
 {
     TRACE_MARKER;
-    if (!session->cdm())
+    auto cdm = this->cdm();
+    if (!cdm)
         return ERROR_FAIL;
 
     uint32_t promiseId = WideVineState::singleton().generateNewPromise();
-    const char* sessionIdData = session->cid();
-    uint32_t sessionIdSize = session->id().length();
 
     GST_INFO("Session update with promise %u", promiseId);
-    session->cdm()->UpdateSession(promiseId, sessionIdData, sessionIdSize,
-        keyMessage, keyLength);
+    cdm->UpdateSession(promiseId, _sessionId.c_str(), _sessionId.length(),
+        message.data(), message.size());
     return ERROR_NONE;
 }
 
-OpenCDMError opencdm_session_remove(struct OpenCDMSession* session)
+OpenCDMError WVCDMSession::remove()
 {
     TRACE_MARKER;
-    if (!session->cdm())
+    auto cdm = this->cdm();
+    if (!cdm)
         return ERROR_FAIL;
 
     uint32_t promiseId = WideVineState::singleton().generateNewPromise();
     GST_INFO("Removing session with promise %u", promiseId);
-    session->cdm()->RemoveSession(promiseId, session->id().data(),
-        session->id().length());
+    cdm->RemoveSession(promiseId, _sessionId.data(),
+        _sessionId.length());
     return ERROR_NONE;
 }
 
-OpenCDMError opencdm_session_close(struct OpenCDMSession* session)
+OpenCDMError WVCDMSession::close()
 {
     TRACE_MARKER;
-    if (!session->cdm())
+    auto cdm = this->cdm();
+    if (!cdm)
         return ERROR_FAIL;
 
     uint32_t promiseId = WideVineState::singleton().generateNewPromise();
     GST_INFO("Closing session with promise %u", promiseId);
-    session->cdm()->CloseSession(promiseId, session->id().data(),
-        session->id().length());
+    cdm->CloseSession(promiseId, _sessionId.data(),
+        _sessionId.length());
     return ERROR_NONE;
 }
 
-OpenCDMError opencdm_gstreamer_session_decrypt(struct OpenCDMSession* session,
+OpenCDMError WVCDMSession::decrypt(
     GstBuffer* buffer, GstBuffer* subSample,
     const uint32_t subSampleCount, GstBuffer* IV,
     GstBuffer* keyID, uint32_t)
 {
-    if (session->decoder()->decrypt(nullptr, keyID, IV, buffer, subSampleCount, subSample, 0, 0))
+    if (decoder()->decrypt(nullptr, keyID, IV, buffer, subSampleCount, subSample, 0, 0))
         return ERROR_NONE;
 
     return ERROR_FAIL;
 }
 
-OpenCDMError opencdm_gstreamer_session_decrypt_v2(struct OpenCDMSession* session, GstBuffer* buffer, GstCaps* caps, GstBuffer* subSample, const uint32_t subSampleCount, GstBuffer* IV, GstBuffer* keyID)
+OpenCDMError WVCDMSession::decryptBuffer(GstBuffer* buffer, GstCaps* caps, GstBuffer* subSample, const uint32_t subSampleCount, GstBuffer* IV, GstBuffer* keyID)
 {
-    if (session->decoder()->decrypt(caps, keyID, IV, buffer, subSampleCount, subSample, 0, 0))
+    if (decoder()->decrypt(caps, keyID, IV, buffer, subSampleCount, subSample, 0, 0))
         return ERROR_NONE;
 
     return ERROR_FAIL;
 }
 
-void OpenCDMSession::processMessage(cdm::MessageType& messageType,
+void WVCDMSession::processMessage(cdm::MessageType& messageType,
     const char* message, uint32_t messageSize)
 {
     const char* type;
@@ -186,19 +192,18 @@ void OpenCDMSession::processMessage(cdm::MessageType& messageType,
         return;
     }
     GST_INFO("Message type : %s", type);
-    GST_INFO("Session ID   : %s", cid());
+    GST_INFO("Session ID   : %s", _sessionId.c_str());
 
     g_autofree gchar* typ = g_strdup_printf("%u:Type:", webkitCDMMessageType);
     GString* payload = g_string_new_len(typ, 7);
     payload = g_string_append_len(payload, message, messageSize);
     g_autoptr(GBytes) payloadBytes = g_string_free_to_bytes(payload);
-    _callbacks->process_challenge_callback(
-        this, _userData, nullptr,
+    _callbacks->process_challenge_callback(parent(), _userData, nullptr,
         reinterpret_cast<const uint8_t*>(g_bytes_get_data(payloadBytes, nullptr)),
         g_bytes_get_size(payloadBytes));
 }
 
-void OpenCDMSession::keysChanged(bool hasAdditionalUsableKey,
+void WVCDMSession::keysChanged(bool hasAdditionalUsableKey,
     const cdm::KeyInformation* keysInfo,
     uint32_t keysInfoCount)
 {
@@ -239,11 +244,11 @@ void OpenCDMSession::keysChanged(bool hasAdditionalUsableKey,
             g_assert_not_reached();
             return;
         }
-        Key key{ status, info.key_id, info.key_id_size, m_cdm11 };
+        Key key{ status, { info.key_id, info.key_id_size }, m_cdm11 };
 
         auto it = find_if(keyVector.begin(), keyVector.end(),
             [&info](const Key& containedKey) {
-                return containedKey.keyIdSize == info.key_id_size && !memcmp(containedKey.keyId, info.key_id, containedKey.keyIdSize);
+                return containedKey.keyId.size() == info.key_id_size && !memcmp(containedKey.keyId.data(), info.key_id, containedKey.keyId.size_bytes());
             });
         if (it == keyVector.end()) {
             // In case a Key for this key ID doesn't exist yet, append the new one to
@@ -260,27 +265,27 @@ void OpenCDMSession::keysChanged(bool hasAdditionalUsableKey,
     keymap[_sessionId] = keyVector;
     m_changedKeys = keyVector;
     for (auto& key : keyVector)
-        _callbacks->key_update_callback(this, _userData, key.keyId, key.keyIdSize);
-    _callbacks->keys_updated_callback(this, _userData);
+        _callbacks->key_update_callback(parent(), _userData, key.keyId.data(), key.keyId.size());
+    _callbacks->keys_updated_callback(parent(), _userData);
 }
 
-void OpenCDMSession::expirationChanged(cdm::Time newExpiryTime)
+void WVCDMSession::expirationChanged(cdm::Time newExpiryTime)
 {
     TRACE_MARKER;
     m_expiration = newExpiryTime;
-    _callbacks->keys_updated_callback(this, _userData);
+    _callbacks->keys_updated_callback(parent(), _userData);
 }
 
-void OpenCDMSession::sessionClosed() { TRACE_MARKER; }
+void WVCDMSession::sessionClosed() { TRACE_MARKER; }
 
-void OpenCDMSession::promiseResolved(uint32_t) { TRACE_MARKER; }
+void WVCDMSession::promiseResolved(uint32_t) { TRACE_MARKER; }
 
-void OpenCDMSession::promiseRejected(uint32_t, const char* message)
+void WVCDMSession::promiseRejected(uint32_t, const char* message)
 {
     if (message)
-        _callbacks->error_message_callback(this, _userData, message);
+        _callbacks->error_message_callback(parent(), _userData, message);
     else {
         const char* emptyErrorMessage = "";
-        _callbacks->error_message_callback(this, _userData, emptyErrorMessage);
+        _callbacks->error_message_callback(parent(), _userData, emptyErrorMessage);
     }
 }
