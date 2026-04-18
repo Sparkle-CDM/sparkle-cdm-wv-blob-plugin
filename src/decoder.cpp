@@ -551,18 +551,15 @@ bool Decoder::provisioned(GstBuffer* keyIDBuffer) const
     bool result = false;
     const auto& keymap = WideVineState::singleton().keys();
 
-    GstMapInfo mapInfo = GST_MAP_INFO_INIT;
-    gst_buffer_map(keyIDBuffer, &mapInfo, GST_MAP_READ);
     for (const auto& [_, keyVector] : keymap) {
         auto it2 = std::find_if(keyVector.begin(), keyVector.end(),
-            [&mapInfo](const Key& containedKey) {
-                return containedKey.keyId.size() == mapInfo.size && !memcmp(containedKey.keyId.data(), mapInfo.data, containedKey.keyId.size_bytes()) && (containedKey.status == Usable || containedKey.status == OutputRestricted);
+            [&](const Key& containedKey) {
+              return !gst_buffer_memcmp(keyIDBuffer, 0, containedKey.keyId.data(), containedKey.keyId.size()) && (containedKey.status == Usable || containedKey.status == OutputRestricted);
             });
         if (it2 != keyVector.end()) {
             result = true;
             break;
         }
     }
-    gst_buffer_unmap(keyIDBuffer, &mapInfo);
     return result;
 }
