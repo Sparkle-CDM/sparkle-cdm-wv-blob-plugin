@@ -399,6 +399,7 @@ static gboolean sinkEventHandler(GstBaseTransform* trans, GstEvent* event)
             GST_DEBUG_OBJECT(self, "Handling attempt-to-decrypt");
             createDecoder(self);
             result = TRUE;
+            forward = FALSE;
             gst_event_unref(event);
         }
         break;
