@@ -387,6 +387,8 @@ static gboolean sinkEventHandler(GstBaseTransform* trans, GstEvent* event)
     case GST_EVENT_FLUSH_START: {
         auto* srcPad = GST_BASE_TRANSFORM_SRC_PAD(self);
         g_autoptr(GstCaps) outputCaps = gst_pad_get_current_caps(srcPad);
+        if (!outputCaps)
+            break;
         auto* structure = gst_caps_get_structure(outputCaps, 0);
         if (self->decoder)
             self->decoder->resetDecoder(gst_structure_get_name(structure));
