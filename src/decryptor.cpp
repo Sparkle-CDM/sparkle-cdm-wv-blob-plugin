@@ -326,9 +326,10 @@ static GstFlowReturn transformInPlace(GstBaseTransform* base,
 
     // The CDM instance needs to be negotiated before we can begin decryption.
     if (!self->decoder || !self->decoder->provisioned(keyIDBuffer)) {
-        GST_DEBUG_OBJECT(self, "CDM not available, going to wait for it");
-        // FIXME: This might loop forever. We should break after a timeout has been reached.
-        while (true) {
+        GST_DEBUG_OBJECT(self, "CDM not available, going to wait for it, decoder: %p", self->decoder);
+
+        auto timeout = g_get_monotonic_time() + 5000000;
+        while (g_get_monotonic_time() < timeout) {
             if (self->decoder && self->decoder->provisioned(keyIDBuffer))
                 break;
             if (self->shuttingDown) {
