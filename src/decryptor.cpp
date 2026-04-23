@@ -171,7 +171,7 @@ static GstCaps* transformCaps(GstBaseTransform* base, GstPadDirection direction,
                 // because they are not relevant to the input caps of this element and
                 // can cause caps negotiation failures with adaptive bitrate streams.
                 gst_structure_remove_fields(outgoingStructure, "base-profile",
-                    "codec_data", "height", "framerate", "level",
+                    "codec_data", "height", "level",
                     "pixel-aspect-ratio", "profile", "rate",
                     "width", nullptr);
 
@@ -205,12 +205,6 @@ static GstCaps* transformCaps(GstBaseTransform* base, GstPadDirection direction,
             GST_CAPS_INTERSECT_FIRST);
         gst_caps_unref(transformedCaps);
         transformedCaps = intersection;
-    }
-
-    // Filter out framerate from down-stream caps, because it's sometimes negative(?!).
-    if (!gst_caps_is_empty(transformedCaps)) {
-        auto s = gst_caps_get_structure(transformedCaps, 0);
-        gst_structure_remove_field(s, "framerate");
     }
 
     GST_DEBUG_OBJECT(base, "current src caps: %" GST_PTR_FORMAT,
