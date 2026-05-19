@@ -304,6 +304,11 @@ static GstFlowReturn transformInPlace(GstBaseTransform* base,
 
     auto* srcPad = GST_BASE_TRANSFORM_SRC_PAD(self);
     g_autoptr(GstCaps) outputCaps = gst_pad_get_current_caps(srcPad);
+    if (!outputCaps) {
+        GST_ERROR_OBJECT(self, "src pad has no caps");
+        g_mutex_unlock(&self->cdmAttachmentMutex);
+        return GST_FLOW_NOT_SUPPORTED;
+    }
     auto* sinkPad = GST_BASE_TRANSFORM_SINK_PAD(self);
     g_autoptr(GstCaps) inputCaps = gst_pad_get_current_caps(sinkPad);
     auto* structure = gst_caps_get_structure(outputCaps, 0);
