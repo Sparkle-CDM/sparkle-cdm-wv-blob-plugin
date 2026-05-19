@@ -333,7 +333,7 @@ bool Decoder::ensureVideoDecoderInitialized(const GstStructure* structure, const
     return m_videoDecoderInitStatus == cdm::Status::kSuccess;
 }
 
-bool Decoder::decryptAndDecode(GstCaps* caps, GstBuffer* keyIDBuffer,
+cdm::Status Decoder::decryptAndDecode(GstCaps* caps, GstBuffer* keyIDBuffer,
     GstBuffer* ivBuffer, GstBuffer* buffer,
     unsigned subSampleCount,
     GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock)
@@ -349,7 +349,7 @@ bool Decoder::decryptAndDecode(GstCaps* caps, GstBuffer* keyIDBuffer,
             subSampleCount, subSamplesBuffer, cryptByteBlock, skipByteBlock);
 }
 
-bool Decoder::decryptAndDecodeSamples(GstCaps* caps, GstBuffer* keyIDBuffer,
+cdm::Status Decoder::decryptAndDecodeSamples(GstCaps* caps, GstBuffer* keyIDBuffer,
     GstBuffer* ivBuffer, GstBuffer* buffer,
     unsigned subSampleCount,
     GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock)
@@ -375,14 +375,15 @@ bool Decoder::decryptAndDecodeSamples(GstCaps* caps, GstBuffer* keyIDBuffer,
         GST_TIME_ARGS(GST_BUFFER_DTS(buffer)),
         cdm_status(decryptionResult));
 
-    return decryptionResult == cdm::Status::kSuccess;
+    return decryptionResult;
 }
 
-bool Decoder::decryptAndDecodeFrame(GstCaps* caps, GstBuffer* keyIDBuffer,
+cdm::Status Decoder::decryptAndDecodeFrame(GstCaps* caps, GstBuffer* keyIDBuffer,
     GstBuffer* ivBuffer, GstBuffer* buffer,
     unsigned subSampleCount,
     GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock)
 {
+    cdm::Status decryptionResult = cdm::Status::kDecodeError;
     bool keyRevoked = false;
     GstClockTime duration = 40 * GST_MSECOND;
     GstClockTime fakePTS = m_lastKnownPTS + duration;
@@ -398,7 +399,7 @@ bool Decoder::decryptAndDecodeFrame(GstCaps* caps, GstBuffer* keyIDBuffer,
             videoFrame.updateGstBuffer(buffer);
             m_lastKnownPTS = GST_BUFFER_PTS(buffer);
             m_buffer = nullptr;
-            return false;
+            return decryptionResult;
         }
     }
 
@@ -411,7 +412,6 @@ bool Decoder::decryptAndDecodeFrame(GstCaps* caps, GstBuffer* keyIDBuffer,
         inputBuffer = reinterpret_cast<GstBuffer*>(g_steal_pointer(&transformedBuffer));
     }
 
-    cdm::Status decryptionResult;
     if (m_cdm11) {
         auto* bufferHolder = new InputBufferHolder(caps, keyIDBuffer, ivBuffer, inputBuffer, subSampleCount,
             subSamplesBuffer, cryptByteBlock, skipByteBlock);
@@ -445,7 +445,7 @@ bool Decoder::decryptAndDecodeFrame(GstCaps* caps, GstBuffer* keyIDBuffer,
                 videoFrame.Size().height);
             m_lastKnownPTS = decodedFramePTS;
             m_buffer = nullptr;
-            return false;
+            return decryptionResult;
         }
 
         std::vector<CDMWideVineVideoFrame>::iterator it = m_videoFrames.begin();
@@ -497,10 +497,10 @@ bool Decoder::decryptAndDecodeFrame(GstCaps* caps, GstBuffer* keyIDBuffer,
         frame.FrameBuffer()->Destroy();
         m_videoFrames.erase(m_videoFrames.begin());
     }
-    return keyRevoked;
+    return decryptionResult;
 }
 
-bool Decoder::decrypt(GstCaps* caps, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer,
+cdm::Status Decoder::decrypt(GstCaps* caps, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer,
     GstBuffer* buffer, unsigned subSampleCount,
     GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock)
 {
@@ -522,7 +522,7 @@ bool Decoder::decrypt(GstCaps* caps, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer
         if (!encryptedBuffer) {
             GST_WARNING("Invalid encrypted buffer");
             delete bufferHolder;
-            return false;
+            return decryptionResult;
         }
 
         decryptionResult = m_cdm11->Decrypt(*encryptedBuffer, &decryptedBlock);
@@ -543,7 +543,7 @@ bool Decoder::decrypt(GstCaps* caps, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer
     if (adtsHeaderAdded)
         InputBufferHolder::removeADTSHeader(buffer);
 
-    return decryptionResult == cdm::Status::kSuccess;
+    return decryptionResult;
 }
 
 bool Decoder::provisioned(GstBuffer* keyIDBuffer) const

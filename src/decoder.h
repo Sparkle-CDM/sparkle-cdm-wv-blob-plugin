@@ -47,19 +47,19 @@ public:
 
     bool provisioned(GstBuffer* keyIDBuffer) const;
 
-    bool decrypt(GstCaps*, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer,
+    cdm::Status decrypt(GstCaps*, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer,
         GstBuffer* buffer, unsigned subSampleCount,
         GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock);
-    bool decryptAndDecode(GstCaps*, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer,
+    cdm::Status decryptAndDecode(GstCaps*, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer,
         GstBuffer* buffer, unsigned subSampleCount,
         GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock);
 
 private:
-    bool decryptAndDecodeSamples(GstCaps* caps, GstBuffer* keyIDBuffer,
+    cdm::Status decryptAndDecodeSamples(GstCaps* caps, GstBuffer* keyIDBuffer,
         GstBuffer* ivBuffer, GstBuffer* buffer,
         unsigned subSampleCount,
         GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock);
-    bool decryptAndDecodeFrame(GstCaps*, GstBuffer* keyIDBuffer,
+    cdm::Status decryptAndDecodeFrame(GstCaps*, GstBuffer* keyIDBuffer,
         GstBuffer* ivBuffer, GstBuffer* buffer,
         unsigned subSampleCount,
         GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock);

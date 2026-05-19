@@ -339,29 +339,42 @@ static GstFlowReturn transformInPlace(GstBaseTransform* base,
         GST_DEBUG_OBJECT(self, "CDM now available with address %p", self->decoder);
     }
 
-    bool result = false;
+    cdm::Status result;
 
     // FIXME: decryptAndDecode audio doesn't work properly.
     if (g_str_equal(mediaType, "video/x-raw") || g_str_equal(mediaType, "audio/x-raw")) {
-        self->decoder->decryptAndDecode(inputCaps, keyIDBuffer, ivBuffer, buffer,
+        result = self->decoder->decryptAndDecode(inputCaps, keyIDBuffer, ivBuffer, buffer,
             subSampleCount, subSamplesBuffer, cryptByteBlock, skipByteBlock);
-        result = true;
     } else
         result = self->decoder->decrypt(inputCaps, keyIDBuffer, ivBuffer, buffer,
             subSampleCount, subSamplesBuffer, cryptByteBlock, skipByteBlock);
 
     g_mutex_unlock(&self->cdmAttachmentMutex);
 
-    if (!result) {
-        GST_WARNING_OBJECT(self,
-            "Decryption failed for %s (caps: %" GST_PTR_FORMAT ")",
-            mediaType, inputCaps);
-        GST_ERROR_OBJECT(self, "Decryption failed");
-        return GST_FLOW_NOT_SUPPORTED;
-    } else
+    GstFlowReturn flowReturn;
+    if (result == cdm::Status::kSuccess) {
         gst_buffer_remove_meta(buffer, reinterpret_cast<GstMeta*>(protectionMeta));
+        flowReturn = GST_FLOW_OK;
+    } else {
+        GST_WARNING_OBJECT(self,
+            "Decryption failed for %s (caps: %" GST_PTR_FORMAT ") status: %s",
+                           mediaType, inputCaps, cdm_status(result));
+        switch (result) {
+        case cdm::Status::kNoKey:
+          GST_ELEMENT_ERROR(GST_ELEMENT_CAST(self), STREAM, DECRYPT_NOKEY, ("Decryption error, no key"), (NULL));
+          flowReturn = GST_FLOW_CUSTOM_ERROR;
+          break;
+        case cdm::Status::kNeedMoreData:
+        case cdm::Status::kDeferredInitialization:
+          flowReturn = GST_FLOW_OK;
+          break;
+        default:
+          flowReturn = GST_FLOW_NOT_SUPPORTED;
+          break;
+        };
+    }
 
-    return GST_FLOW_OK;
+    return flowReturn;
 }
 
 static void createDecoder(SparkleBlobDecryptor* self)
