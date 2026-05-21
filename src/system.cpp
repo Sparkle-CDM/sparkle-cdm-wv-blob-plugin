@@ -229,6 +229,7 @@ WVCDMSystem::~WVCDMSystem()
     if (m_cdm11) {
         m_cdm11->Destroy();
         m_cdm11 = nullptr;
+        WideVineState::singleton().setCDM(nullptr);
     }
 }
 
