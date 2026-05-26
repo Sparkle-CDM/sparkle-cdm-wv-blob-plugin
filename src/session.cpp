@@ -151,7 +151,7 @@ OpenCDMError WVCDMSession::decrypt(
     const uint32_t subSampleCount, GstBuffer* IV,
     GstBuffer* keyID, uint32_t)
 {
-    if (decoder()->decrypt(nullptr, keyID, IV, buffer, subSampleCount, subSample, 0, 0))
+    if (decoder()->decrypt(nullptr, keyID, IV, buffer, subSampleCount, subSample, 0, 0) == cdm::Status::kSuccess)
         return ERROR_NONE;
 
     return ERROR_FAIL;
@@ -159,7 +159,7 @@ OpenCDMError WVCDMSession::decrypt(
 
 OpenCDMError WVCDMSession::decryptBuffer(GstBuffer* buffer, GstCaps* caps, GstBuffer* subSample, const uint32_t subSampleCount, GstBuffer* IV, GstBuffer* keyID)
 {
-    if (decoder()->decrypt(caps, keyID, IV, buffer, subSampleCount, subSample, 0, 0))
+    if (decoder()->decrypt(caps, keyID, IV, buffer, subSampleCount, subSample, 0, 0) == cdm::Status::kSuccess)
         return ERROR_NONE;
 
     return ERROR_FAIL;
