@@ -30,6 +30,8 @@
 #include "open_cdm_adapter.h"
 #include <glib.h>
 #include <gst/gst.h>
+#include <functional>
+#include <variant>
 
 #ifdef EXPERIMENTAL_OPTIONAL
 #include <experimental/optional>
@@ -40,6 +42,11 @@ using namespace std;
 #endif
 
 GST_DEBUG_CATEGORY_EXTERN(sparkle_debug_category);
+
+using ContentDecryptionModule = std::variant<std::nullptr_t, cdm::ContentDecryptionModule_10*, cdm::ContentDecryptionModule_11*>;
+
+void switchOnCDM(ContentDecryptionModule&, std::function<void()>, std::function<void(cdm::ContentDecryptionModule_10*)>, std::function<void(cdm::ContentDecryptionModule_11*)>);
+bool hasValidCDM(ContentDecryptionModule&);
 
 G_BEGIN_DECLS
 

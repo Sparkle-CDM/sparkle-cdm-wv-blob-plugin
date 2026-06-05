@@ -25,10 +25,12 @@
 
 #pragma once
 
+#include "content_decryption_module.h"
 #include <gst/gst.h>
 
 #include <functional>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "common.h"
@@ -64,7 +66,7 @@ private:
         unsigned subSampleCount,
         GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock);
 
-    cdm::ContentDecryptionModule_11* m_cdm11{ nullptr };
+    ContentDecryptionModule m_cdm;
     bool m_prerolled;
     GstClockTime m_lastKnownPTS;
 

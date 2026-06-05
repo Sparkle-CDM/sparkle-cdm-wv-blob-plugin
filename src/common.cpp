@@ -100,3 +100,28 @@ const char* cdm_key_status(cdm::KeyStatus s)
     }
     return "unknown";
 }
+
+void switchOnCDM(ContentDecryptionModule& v, std::function<void()> a, std::function<void(cdm::ContentDecryptionModule_10*)> b, std::function<void(cdm::ContentDecryptionModule_11*)> c)
+{
+    switch (v.index()) {
+    case 0: {
+        a();
+        break;
+    }
+    case 1: {
+        auto cdm = std::get<cdm::ContentDecryptionModule_10*>(v);
+        b(cdm);
+        break;
+    }
+    case 2: {
+        auto cdm = std::get<cdm::ContentDecryptionModule_11*>(v);
+        c(cdm);
+        break;
+    }
+    }
+}
+
+bool hasValidCDM(ContentDecryptionModule& v)
+{
+    return !std::holds_alternative<std::nullptr_t>(v);
+}

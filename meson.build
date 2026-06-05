@@ -16,6 +16,7 @@ the_files = [
   'decryptor_decoder.cpp',
   'fileio.cpp',
   'h264_parser.cpp',
+  'host.cpp',
   'input_buffer.cpp',
   'session.cpp',
   'system.cpp',

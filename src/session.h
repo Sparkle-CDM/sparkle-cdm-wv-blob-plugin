@@ -47,10 +47,8 @@ public:
     void setID(std::string&& id)
     {
       _sessionId = std::move(id);
-        // _cid = g_strdup(id.data());
     }
     const std::string& getId() const final { return _sessionId; }
-    // const char* cid() const { return _cid; }
 
     KeyStatus status(std::span<const uint8_t> keyId) final;
     uint32_t hasKeyId(std::span<const uint8_t> keyId) final;
@@ -63,8 +61,8 @@ public:
     OpenCDMError decryptBuffer(GstBuffer* buffer, GstCaps* caps, GstBuffer* subSamples,
         const uint32_t subSampleCount, GstBuffer* IV, GstBuffer* keyID) final;
 
-    void setCDM(cdm::ContentDecryptionModule_11* cdm) { m_cdm11 = cdm; }
-    cdm::ContentDecryptionModule_11* cdm() { return m_cdm11; }
+    void setCDM(cdm::ContentDecryptionModule_11* cdm) { m_cdm = cdm; }
+    void setCDM(cdm::ContentDecryptionModule_10* cdm) { m_cdm = cdm; }
 
     LicenseType licenseType() const { return m_licenseType; }
 
@@ -84,10 +82,9 @@ public:
 private:
     optional<std::vector<Key>> m_changedKeys;
     std::string _sessionId;
-    // char* _cid{ nullptr };
     OpenCDMSessionCallbacks* _callbacks;
     void* _userData;
-    cdm::ContentDecryptionModule_11* m_cdm11{ nullptr };
+    ContentDecryptionModule m_cdm;
     LicenseType m_licenseType;
     cdm::Time m_expiration;
     Decoder* m_decoder;

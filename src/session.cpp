@@ -97,52 +97,85 @@ OpenCDMError WVCDMSession::load()
     cdm::SessionType sessionType = sessionTypeFromLicenseType(licenseType());
     uint32_t promiseId = WideVineState::singleton().generateNewPromise();
     GST_INFO("Loading session with promise %u", promiseId);
-    if (auto cdm = this->cdm())
+
+    auto callback = [&](auto cdm) {
         cdm->LoadSession(promiseId, sessionType, _sessionId.data(),
             _sessionId.length());
+    };
+
+    // clang-format off
+    switchOnCDM(m_cdm, [] {}, [&](auto cdm10) {
+      callback(cdm10);
+    }, [&](auto cdm11) {
+      callback(cdm11);
+    });
+    // clang-format on
     return ERROR_NONE;
 }
 
 OpenCDMError WVCDMSession::update(std::span<const uint8_t> message)
 {
     TRACE_MARKER;
-    auto cdm = this->cdm();
-    if (!cdm)
-        return ERROR_FAIL;
 
     uint32_t promiseId = WideVineState::singleton().generateNewPromise();
 
     GST_INFO("Session update with promise %u", promiseId);
-    cdm->UpdateSession(promiseId, _sessionId.c_str(), _sessionId.length(),
-        message.data(), message.size());
+    auto callback = [&](auto cdm) {
+        cdm->UpdateSession(promiseId, _sessionId.c_str(), _sessionId.length(),
+            message.data(), message.size());
+    };
+
+    // clang-format off
+    switchOnCDM(m_cdm, [] {}, [&](auto cdm10) {
+      callback(cdm10);
+    }, [&](auto cdm11) {
+      callback(cdm11);
+    });
+    // clang-format on
     return ERROR_NONE;
 }
 
 OpenCDMError WVCDMSession::remove()
 {
     TRACE_MARKER;
-    auto cdm = this->cdm();
-    if (!cdm)
-        return ERROR_FAIL;
 
     uint32_t promiseId = WideVineState::singleton().generateNewPromise();
     GST_INFO("Removing session with promise %u", promiseId);
-    cdm->RemoveSession(promiseId, _sessionId.data(),
-        _sessionId.length());
+
+    auto callback = [&](auto cdm) {
+        cdm->RemoveSession(promiseId, _sessionId.data(), _sessionId.length());
+    };
+
+    // clang-format off
+    switchOnCDM(m_cdm, [] {}, [&](auto cdm10) {
+      callback(cdm10);
+    }, [&](auto cdm11) {
+      callback(cdm11);
+    });
+    // clang-format on
+
     return ERROR_NONE;
 }
 
 OpenCDMError WVCDMSession::close()
 {
     TRACE_MARKER;
-    auto cdm = this->cdm();
-    if (!cdm)
-        return ERROR_FAIL;
 
-    uint32_t promiseId = WideVineState::singleton().generateNewPromise();
-    GST_INFO("Closing session with promise %u", promiseId);
-    cdm->CloseSession(promiseId, _sessionId.data(),
-        _sessionId.length());
+    auto callback = [&](auto cdm) {
+        uint32_t promiseId = WideVineState::singleton().generateNewPromise();
+        GST_INFO("Closing session with promise %u", promiseId);
+        cdm->CloseSession(promiseId, _sessionId.data(),
+            _sessionId.length());
+    };
+
+    // clang-format off
+    switchOnCDM(m_cdm, [] {}, [&](auto cdm10) {
+      callback(cdm10);
+    }, [&](auto cdm11) {
+      callback(cdm11);
+    });
+    // clang-format on
+
     return ERROR_NONE;
 }
 
@@ -244,7 +277,7 @@ void WVCDMSession::keysChanged(bool hasAdditionalUsableKey,
             g_assert_not_reached();
             return;
         }
-        Key key{ status, { info.key_id, info.key_id_size }, m_cdm11 };
+        Key key{ status, { info.key_id, info.key_id_size }, m_cdm };
 
         auto it = find_if(keyVector.begin(), keyVector.end(),
             [&info](const Key& containedKey) {

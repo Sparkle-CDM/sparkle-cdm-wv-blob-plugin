@@ -25,6 +25,7 @@
 
 #include "system.h"
 
+#include "host.h"
 #include <gmodule.h>
 
 #include "buffer.h"
@@ -45,16 +46,7 @@ static void* GetCdmHost(int hostInterfaceVersion, void* userData)
         return nullptr;
 
     auto* system = static_cast<WVCDMSystem*>(userData);
-
-    switch (hostInterfaceVersion) {
-    case cdm::Host_11::kVersion:
-        GST_INFO("Using CDM host version 11");
-        return static_cast<cdm::Host_11*>(system);
-    default:
-        GST_WARNING("GetCdmHost unsupported host version: %d",
-            hostInterfaceVersion);
-        return nullptr;
-    }
+    return system->selectHost(hostInterfaceVersion);
 }
 
 // Returns a pointer to the requested CDM upon success.
@@ -166,39 +158,32 @@ WideVineState::WideVineState()
 {
 }
 
-static vector<WVCDMSession*> s_sessions;
-struct SessionLoaderMapping {
-    uint32_t promiseId;
-    WVCDMSession* session;
-};
-static vector<SessionLoaderMapping> s_sessionLoaderMapping;
-
-optional<WVCDMSession*> getSessionWithID(string sessionId)
+optional<WVCDMSession*> WVCDMSystem::getSessionWithID(string sessionId)
 {
-    for (auto& item : s_sessions) {
+    for (auto& item : m_sessions) {
         if (item->getId() == sessionId)
             return item;
     }
     return nullopt;
 }
 
-void registerSession(WVCDMSession* session, string&& id)
+void WVCDMSystem::registerSession(WVCDMSession* session, string&& id)
 {
     TRACE_MARKER;
     session->setID(std::move(id));
-    s_sessions.push_back(session);
+    m_sessions.push_back(session);
 }
 
-void registerSessionLoader(uint32_t promiseId, WVCDMSession* session)
+void WVCDMSystem::registerSessionLoader(uint32_t promiseId, WVCDMSession* session)
 {
-    s_sessionLoaderMapping.push_back(SessionLoaderMapping{ promiseId, session });
+    m_sessionLoaderMapping.push_back(SessionLoaderMapping{ promiseId, session });
 }
 
-WVCDMSession* getSessionForPromiseID(uint32_t promiseId)
+WVCDMSession* WVCDMSystem::getSessionForPromiseID(uint32_t promiseId)
 {
     optional<SessionLoaderMapping> sessionItem;
     size_t position = 0;
-    for (auto& item : s_sessionLoaderMapping) {
+    for (auto& item : m_sessionLoaderMapping) {
         if (item.promiseId == promiseId) {
             sessionItem = item;
             break;
@@ -208,7 +193,7 @@ WVCDMSession* getSessionForPromiseID(uint32_t promiseId)
     WVCDMSession* session = nullptr;
     if (sessionItem) {
         session = sessionItem->session;
-        s_sessionLoaderMapping.erase(s_sessionLoaderMapping.begin() + position);
+        m_sessionLoaderMapping.erase(m_sessionLoaderMapping.begin() + position);
     }
 
     return session;
@@ -221,16 +206,61 @@ WVCDMSystem::WVCDMSystem()
 
 WVCDMSystem::~WVCDMSystem()
 {
-    GST_INFO("Destroying CDM %p", m_cdm11);
-    if (m_timerId) {
-        g_source_remove(m_timerId);
-        m_timerId = 0;
+    auto destroyCDM = [](auto cdm) {
+        GST_INFO("Destroying CDM %p", cdm);
+        cdm->Destroy();
+    };
+    // clang-format off
+    switchOnCDM(m_cdm, [] {}, [&](auto cdm10) {
+      destroyCDM(cdm10);
+    }, [&](auto cdm11) {
+      destroyCDM(cdm11);
+    });
+    // clang-format on
+    WideVineState::singleton().clearCDM();
+}
+
+void* WVCDMSystem::selectHost(int hostInterfaceVersion)
+{
+    switch (hostInterfaceVersion) {
+    case cdm::Host_10::kVersion: {
+        GST_INFO("Using CDM host version 10");
+        auto host10 = new WVHost(this);
+        m_host = host10;
+        return static_cast<cdm::Host_10*>(host10);
     }
-    if (m_cdm11) {
-        m_cdm11->Destroy();
-        m_cdm11 = nullptr;
-        WideVineState::singleton().setCDM(nullptr);
+    case cdm::Host_11::kVersion: {
+        GST_INFO("Using CDM host version 11");
+        auto host11 = new WVHost(this);
+        m_host = host11;
+        return static_cast<cdm::Host_11*>(host11);
     }
+    default:
+        GST_WARNING("GetCdmHost unsupported host version: %d",
+            hostInterfaceVersion);
+        return nullptr;
+    }
+    return nullptr;
+}
+
+void WVCDMSystem::processTimer(void* context)
+{
+    g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&s_mutex);
+    UNUSED_PARAM(locker);
+
+    auto processTimerCallback = [&](auto cdm) {
+        GST_TRACE("Processing timer on CDM %p", cdm);
+        if (cdm)
+            cdm->TimerExpired(context);
+    };
+
+    // clang-format off
+    switchOnCDM(m_cdm, [] {}, [&](auto cdm10) {
+      processTimerCallback(cdm10);
+    }, [&](auto cdm11) {
+      processTimerCallback(cdm11);
+    });
+    // clang-format on
 }
 
 OpenCDMBool WVCDMSystem::supportsServerCertificate()
@@ -295,16 +325,29 @@ SparkleCDMSystem* sprkl_cdm_create_system(const char keySystem[])
     else
         GST_INFO("CDM version: %s", getCdmVersionFunc());
 
+    bool allowDistinctiveIdentifier = true;
+    bool allowPersistentState = true;
+
     auto system = new WVCDMSystem;
     auto* cdm11 = static_cast<cdm::ContentDecryptionModule_11*>(
         createCdmFunc(11, "com.widevine.alpha", 18, GetCdmHost, system));
-    GST_INFO("cdm11: %p", cdm11);
-    system->setCDM(cdm11);
-
-    bool allowDistinctiveIdentifier = true;
-    bool allowPersistentState = false;
-    system->cdm()->Initialize(allowDistinctiveIdentifier, allowPersistentState,
-        false);
+    if (cdm11) {
+        GST_INFO("cdm11: %p", cdm11);
+        system->setCDM(cdm11);
+        cdm11->Initialize(allowDistinctiveIdentifier, allowPersistentState,
+            false);
+    } else {
+        auto* cdm10 = static_cast<cdm::ContentDecryptionModule_10*>(
+            createCdmFunc(10, "com.widevine.alpha", 18, GetCdmHost, system));
+        if (!cdm10) {
+            GST_ERROR("Widevine blob doesn't implement ContentDecryptionModule_10");
+            return nullptr;
+        }
+        GST_INFO("cdm10: %p", cdm10);
+        system->setCDM(cdm10);
+        cdm10->Initialize(allowDistinctiveIdentifier, allowPersistentState,
+            false);
+    }
     return static_cast<SparkleCDMSystem*>(system);
 }
 
@@ -327,236 +370,19 @@ OpenCDMError WVCDMSystem::setServerCertificate(std::span<const uint8_t> certific
     uint32_t promiseId = WideVineState::singleton().generateNewPromise();
     GST_MEMDUMP("server certificate", certificate.data(), certificate.size_bytes());
 
-    if (auto cdm = this->cdm())
-        cdm->SetServerCertificate(promiseId, certificate.data(),
-            certificate.size_bytes());
+    auto setCertificate = [&](auto cdm) {
+        cdm->SetServerCertificate(promiseId, certificate.data(), certificate.size_bytes());
+    };
+
+    // clang-format off
+    switchOnCDM(m_cdm, [] {}, [&](auto cdm10) {
+      setCertificate(cdm10);
+    }, [&](auto cdm11) {
+      setCertificate(cdm11);
+    });
+    // clang-format on
+
     return ERROR_NONE;
-}
-
-cdm::Buffer* WVCDMSystem::Allocate(uint32_t capacity)
-{
-    return m_buffer ? m_buffer : new CDMWideVineBuffer(capacity);
-}
-
-struct TimerCallbackData {
-    TimerCallbackData(uint32_t id, WVCDMSystem* instance, void* context)
-        : id(id)
-        , instance(instance)
-        , context(context)
-    {
-    }
-
-    uint32_t id;
-    WVCDMSystem* instance;
-    void* context;
-};
-
-static gboolean processTimerCallback(gpointer userData)
-{
-    std::unique_ptr<TimerCallbackData> data(
-        reinterpret_cast<TimerCallbackData*>(userData));
-    GST_TRACE("Timer %" G_GUINT32_FORMAT " fired for instance %p", data->id,
-        data->instance);
-    data->instance->processTimer(data->context);
-    return G_SOURCE_REMOVE;
-}
-
-void WVCDMSystem::processTimer(void* context)
-{
-    g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&s_mutex);
-    UNUSED_PARAM(locker);
-    GST_TRACE("Processing timer on CDM %p", m_cdm11);
-    if (m_cdm11)
-        m_cdm11->TimerExpired(context);
-    m_timerId = 0;
-}
-
-void WVCDMSystem::SetTimer(int64_t delayMs, void* context)
-{
-    static atomic<uint32_t> timerId;
-    if (!m_cdm11) {
-        GST_TRACE("CDM gone");
-        return;
-    }
-    auto id = ++timerId;
-    auto data = std::make_unique<TimerCallbackData>(id, this, context);
-    GST_TRACE("New timer %" G_GUINT32_FORMAT " to trigger in %" G_GINT64_FORMAT
-              " ms",
-        id, delayMs);
-    m_timerId = g_timeout_add(delayMs, G_SOURCE_FUNC(processTimerCallback),
-        data.release());
-}
-
-cdm::Time WVCDMSystem::GetCurrentWallTime()
-{
-    return g_get_real_time() / 1100000.0;
-}
-
-void WVCDMSystem::OnInitialized(bool success)
-{
-    GST_INFO("Initialized: %d", success);
-}
-
-void WVCDMSystem::OnResolveKeyStatusPromise(uint32_t promiseId,
-    cdm::KeyStatus keyStatus)
-{
-    UNUSED_PARAM(promiseId);
-    UNUSED_PARAM(keyStatus);
-    TRACE_MARKER;
-}
-
-void WVCDMSystem::OnResolveNewSessionPromise(uint32_t promiseId,
-    const char* sessionIdData,
-    uint32_t sessionIdSize)
-{
-    GST_INFO("Promise %u resolved for session %s", promiseId, sessionIdData);
-    string sessionId{ sessionIdData, sessionIdSize };
-    auto* session = getSessionForPromiseID(promiseId);
-    if (session)
-        registerSession(session, std::move(sessionId));
-}
-
-void WVCDMSystem::OnResolvePromise(uint32_t promiseId)
-{
-    GST_INFO("Promise %u resolved", promiseId);
-    auto* session = getSessionForPromiseID(promiseId);
-    if (session)
-        session->promiseResolved(promiseId);
-}
-
-void WVCDMSystem::OnRejectPromise(uint32_t promiseId,
-    cdm::Exception exception,
-    uint32_t systemCode,
-    const char* errorMessage,
-    uint32_t errorMessageSize)
-{
-    UNUSED_PARAM(systemCode);
-    UNUSED_PARAM(errorMessageSize);
-
-    GST_ERROR("Promise %u rejected. Error: %s, exception: %s", promiseId,
-        errorMessage, cdm_exception(exception));
-    auto* session = getSessionForPromiseID(promiseId);
-    if (session)
-        session->promiseRejected(promiseId, errorMessage);
-    else
-        GST_WARNING("No session for promise %u", promiseId);
-}
-
-void WVCDMSystem::OnSessionMessage(const char* sessionIdData,
-    uint32_t sessionIdSize,
-    cdm::MessageType messageType,
-    const char* message,
-    uint32_t messageSize)
-{
-    string sessionId{ sessionIdData, sessionIdSize };
-    GST_MEMDUMP("Message", reinterpret_cast<const uint8_t*>(message),
-        messageSize);
-
-    auto session = getSessionWithID(sessionId);
-    if (session)
-        session.value()->processMessage(messageType, message, messageSize);
-}
-
-void WVCDMSystem::OnSessionKeysChange(const char* sessionIdData,
-    uint32_t sessionIdSize,
-    bool hasAdditionalUsableKey,
-    const cdm::KeyInformation* keysInfo,
-    uint32_t keysInfoCount)
-{
-    TRACE_MARKER;
-    string sessionId{ sessionIdData, sessionIdSize };
-    auto session = getSessionWithID(sessionId);
-    if (session)
-        session.value()->keysChanged(hasAdditionalUsableKey, keysInfo,
-            keysInfoCount);
-}
-
-void WVCDMSystem::OnExpirationChange(const char* sessionIdData,
-    uint32_t sessionIdSize,
-    cdm::Time newExpiryTime)
-{
-    TRACE_MARKER;
-    if (!newExpiryTime)
-        return;
-
-    GstClockTimeDiff delta = (newExpiryTime - GetCurrentWallTime()) * GST_SECOND;
-    GST_INFO("expiration changed to %" GST_TIME_FORMAT " from now",
-        GST_TIME_ARGS(delta));
-
-    string sessionId{ sessionIdData, sessionIdSize };
-    auto session = getSessionWithID(sessionId);
-    if (session)
-        (*session)->expirationChanged(newExpiryTime);
-}
-
-void WVCDMSystem::OnSessionClosed(const char* sessionIdData,
-    uint32_t sessionIdSize)
-{
-    TRACE_MARKER;
-    string sessionId{ sessionIdData, sessionIdSize };
-    auto session = getSessionWithID(sessionId);
-    if (session)
-        session.value()->sessionClosed();
-}
-
-void WVCDMSystem::SendPlatformChallenge(const char* serviceId,
-    uint32_t serviceIdSize,
-    const char* challenge,
-    uint32_t challengeSize)
-{
-    UNUSED_PARAM(serviceId);
-    UNUSED_PARAM(serviceIdSize);
-    UNUSED_PARAM(challenge);
-    UNUSED_PARAM(challengeSize);
-    TRACE_MARKER;
-}
-
-void WVCDMSystem::EnableOutputProtection(uint32_t desiredProtectionMask)
-{
-    TRACE_MARKER;
-    *m_outputProtectionMask = desiredProtectionMask;
-    QueryOutputProtectionStatus();
-}
-
-void WVCDMSystem::QueryOutputProtectionStatus()
-{
-    TRACE_MARKER;
-    if (m_cdm11) {
-        if (m_outputProtectionMask)
-            m_cdm11->OnQueryOutputProtectionStatus(cdm::kQuerySucceeded, cdm::kLinkTypeHDMI, *m_outputProtectionMask);
-        else
-            m_cdm11->OnQueryOutputProtectionStatus(cdm::kQueryFailed, cdm::kLinkTypeHDMI, 0);
-    }
-}
-
-void WVCDMSystem::OnDeferredInitializationDone(cdm::StreamType streamType,
-    cdm::Status decoderStatus)
-{
-    UNUSED_PARAM(streamType);
-    UNUSED_PARAM(decoderStatus);
-    TRACE_MARKER;
-}
-
-cdm::FileIO* WVCDMSystem::CreateFileIO(cdm::FileIOClient* client)
-{
-    return new CDMWideVineFileIO(client);
-}
-
-void WVCDMSystem::RequestStorageId(uint32_t version)
-{
-    GST_INFO("Request for storage version %u", version);
-    if (version >= 0x80000000) {
-        m_cdm11->OnStorageId(version, nullptr, 0);
-        return;
-    }
-
-    if (m_cdm11)
-        m_cdm11->OnStorageId(version, (const uint8_t*)"helloworld", 10);
-}
-
-void WVCDMSystem::ReportMetrics(cdm::MetricName metric_name, uint64_t value)
-{
-    GST_DEBUG("Reporting metric %u with value %zu", metric_name, value);
 }
 
 OpenCDMError WVCDMSystem::constructSession(const LicenseType licenseType,
@@ -584,11 +410,6 @@ OpenCDMError WVCDMSystem::constructSession(const LicenseType licenseType,
 
     registerSessionLoader(promiseId, session);
 
-    auto cdm = this->cdm();
-    GST_INFO(
-        "Requesting license with CDM instance %p. Init data type: %s, promise: "
-        "%u",
-        cdm, initDataType, promiseId);
     if (g_str_equal(initDataType, "cenc"))
         cdmInitDataType = cdm::InitDataType::kCenc;
     else if (g_str_equal(initDataType, "keyids"))
@@ -601,10 +422,74 @@ OpenCDMError WVCDMSystem::constructSession(const LicenseType licenseType,
     }
 
     GST_MEMDUMP("license request data", initData.data(), initData.size_bytes());
-    if (cdm) {
+
+    auto requestLicenseCallback = [&](auto cdm) {
+        GST_INFO(
+            "Requesting license with CDM instance %p. Init data type: %s, promise: "
+            "%u",
+            cdm, initDataType, promiseId);
         session->setCDM(cdm);
         cdm->CreateSessionAndGenerateRequest(promiseId, sessionType, cdmInitDataType, initData.data(), initData.size_bytes());
-    }
+    };
+
+    // clang-format off
+    switchOnCDM(m_cdm, [] {}, [&](auto cdm10) {
+      requestLicenseCallback(cdm10);
+    }, [&](auto cdm11) {
+      requestLicenseCallback(cdm11);
+    });
+    // clang-format on
+
     *sprklSession = static_cast<SparkleCDMSession*>(session);
     return ERROR_NONE;
+}
+
+void WVCDMSystem::onQueryOutputProtectionStatus(cdm::QueryResult result,
+    uint32_t link_mask,
+    uint32_t output_protection_mask)
+{
+    auto callback = [&](auto cdm) {
+        GST_DEBUG("result: %d, link_mask: %u output_protection_mask: %u", result, link_mask, output_protection_mask);
+        cdm->OnQueryOutputProtectionStatus(result, link_mask, output_protection_mask);
+    };
+
+    // clang-format off
+    switchOnCDM(m_cdm, [] {}, [&](auto cdm10) {
+      callback(cdm10);
+    }, [&](auto cdm11) {
+      callback(cdm11);
+    });
+    // clang-format on
+}
+
+void WVCDMSystem::onStorageId(uint32_t version,
+    const uint8_t* storage_id,
+    uint32_t storage_id_size)
+{
+    auto callback = [&](auto cdm) {
+        cdm->OnStorageId(version, storage_id, storage_id_size);
+    };
+
+    // clang-format off
+    switchOnCDM(m_cdm, [] {}, [&](auto cdm10) {
+      callback(cdm10);
+    }, [&](auto cdm11) {
+      callback(cdm11);
+    });
+    // clang-format on
+}
+
+void WVCDMSystem::onPlatformChallenge()
+{
+    auto callback = [&](auto cdm) {
+        cdm->OnPlatformChallengeResponse({});
+    };
+
+    // clang-format off
+    switchOnCDM(m_cdm, [] {}, [&](auto cdm10) {
+      callback(cdm10);
+    }, [&](auto cdm11) {
+      callback(cdm11);
+    });
+    // clang-format on
 }
