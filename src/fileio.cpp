@@ -33,6 +33,11 @@ CDMWideVineFileIO::CDMWideVineFileIO(cdm::FileIOClient* client)
 {
 }
 
+CDMWideVineFileIO::~CDMWideVineFileIO()
+{
+    g_free(m_path);
+}
+
 void CDMWideVineFileIO::Open(const char* filename, uint32_t filenameSize)
 {
     UNUSED_PARAM(filenameSize);

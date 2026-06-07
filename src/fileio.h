@@ -36,6 +36,9 @@ public:
     void Write(const uint8_t* data, uint32_t dataSize) override;
     void Close() override;
 
+protected:
+    ~CDMWideVineFileIO();
+
 private:
     cdm::FileIOClient* m_client;
     gchar* m_path;
