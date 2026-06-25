@@ -31,6 +31,7 @@
 #include <glib.h>
 #include <gst/gst.h>
 #include <functional>
+#include <mutex>
 #include <variant>
 
 #ifdef EXPERIMENTAL_OPTIONAL
@@ -43,9 +44,50 @@ using namespace std;
 
 GST_DEBUG_CATEGORY_EXTERN(sparkle_debug_category);
 
-using ContentDecryptionModule = std::variant<std::nullptr_t, cdm::ContentDecryptionModule_10*, cdm::ContentDecryptionModule_11*>;
+template<class T>
+class CDMWrapper {
+public:
+    CDMWrapper(T* t)
+        : m_cdm(t)
+    {
+    }
+
+    template<class F>
+    auto access(F&& f)
+    {
+        auto l = lock();
+        return std::forward<F>(f)(m_cdm);
+    }
+    template<class F>
+    auto access(F&& f) const
+    {
+        auto l = lock();
+        return std::forward<F>(f)(m_cdm);
+    }
+
+    CDMWrapper(CDMWrapper const&) = delete;
+    CDMWrapper& operator=(CDMWrapper const&) = delete;
+    template <class... Ts>
+    CDMWrapper(Ts&&... ts)
+        : m_cdm(std::forward<Ts>(ts)...)
+    {
+    }
+    CDMWrapper() = default;
+
+    T* cdm() const { return m_cdm; }
+
+private:
+    auto lock() { return std::unique_lock<std::mutex>(m_mutex); }
+    std::mutex m_mutex;
+    T* m_cdm;
+};
+
+using ContentDecryptionModule = std::variant<std::nullptr_t, CDMWrapper<cdm::ContentDecryptionModule_10>*, CDMWrapper<cdm::ContentDecryptionModule_11>*>;
 
 void switchOnCDM(ContentDecryptionModule&, std::function<void()>, std::function<void(cdm::ContentDecryptionModule_10*)>, std::function<void(cdm::ContentDecryptionModule_11*)>);
+
+void switchOnCDMUnlocked(ContentDecryptionModule&, std::function<void()>, std::function<void(cdm::ContentDecryptionModule_10*)>, std::function<void(cdm::ContentDecryptionModule_11*)>);
+
 bool hasValidCDM(ContentDecryptionModule&);
 
 G_BEGIN_DECLS

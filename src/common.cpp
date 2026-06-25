@@ -109,13 +109,33 @@ void switchOnCDM(ContentDecryptionModule& v, std::function<void()> a, std::funct
         break;
     }
     case 1: {
-        auto cdm = std::get<cdm::ContentDecryptionModule_10*>(v);
-        b(cdm);
+        auto wrapper = std::get<CDMWrapper<cdm::ContentDecryptionModule_10>*>(v);
+        wrapper->access(b);
         break;
     }
     case 2: {
-        auto cdm = std::get<cdm::ContentDecryptionModule_11*>(v);
-        c(cdm);
+        auto wrapper = std::get<CDMWrapper<cdm::ContentDecryptionModule_11>*>(v);
+        wrapper->access(c);
+        break;
+    }
+    }
+}
+
+void switchOnCDMUnlocked(ContentDecryptionModule& v, std::function<void()> a, std::function<void(cdm::ContentDecryptionModule_10*)> b, std::function<void(cdm::ContentDecryptionModule_11*)> c)
+{
+    switch (v.index()) {
+    case 0: {
+        a();
+        break;
+    }
+    case 1: {
+        auto wrapper = std::get<CDMWrapper<cdm::ContentDecryptionModule_10>*>(v);
+        b(wrapper->cdm());
+        break;
+    }
+    case 2: {
+        auto wrapper = std::get<CDMWrapper<cdm::ContentDecryptionModule_11>*>(v);
+        c(wrapper->cdm());
         break;
     }
     }

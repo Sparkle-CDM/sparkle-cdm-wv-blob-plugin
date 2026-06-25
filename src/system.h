@@ -55,9 +55,8 @@ public:
     KeyStore& keys() { return m_keys; }
     uint32_t generateNewPromise() { return m_currentPromiseId++; }
 
-    ContentDecryptionModule cdm() { return m_cdm; }
-    void setCDM(cdm::ContentDecryptionModule_11* cdm) { m_cdm = cdm; }
-    void setCDM(cdm::ContentDecryptionModule_10* cdm) { m_cdm = cdm; }
+    const ContentDecryptionModule& cdm() { return m_cdm; }
+    void setCDM(ContentDecryptionModule& cdm) { m_cdm = cdm; }
     void clearCDM()
     {
         m_cdm = nullptr;
@@ -80,18 +79,12 @@ public:
     WVCDMSystem& operator=(WVCDMSystem&&) = default;
     WVCDMSystem& operator=(const WVCDMSystem&) = default;
 
-    void setCDM(cdm::ContentDecryptionModule_11* cdm)
+    template<class CDM>
+    void setCDM(CDM* cdm)
     {
-        m_cdm = cdm;
+        m_cdm = new CDMWrapper<CDM>(cdm);
         auto& state = WideVineState::singleton();
-        state.setCDM(cdm);
-    }
-
-    void setCDM(cdm::ContentDecryptionModule_10* cdm)
-    {
-        m_cdm = cdm;
-        auto& state = WideVineState::singleton();
-        state.setCDM(cdm);
+        state.setCDM(m_cdm);
     }
 
     void destroyCDM();

@@ -61,8 +61,7 @@ public:
     OpenCDMError decryptBuffer(GstBuffer* buffer, GstCaps* caps, GstBuffer* subSamples,
         const uint32_t subSampleCount, GstBuffer* IV, GstBuffer* keyID) final;
 
-    void setCDM(cdm::ContentDecryptionModule_11* cdm) { m_cdm = cdm; }
-    void setCDM(cdm::ContentDecryptionModule_10* cdm) { m_cdm = cdm; }
+    void setCDM(const ContentDecryptionModule& cdm) { m_cdm = cdm; }
 
     LicenseType licenseType() const { return m_licenseType; }
 

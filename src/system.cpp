@@ -428,9 +428,10 @@ OpenCDMError WVCDMSystem::constructSession(const LicenseType licenseType,
             "Requesting license with CDM instance %p. Init data type: %s, promise: "
             "%u",
             cdm, initDataType, promiseId);
-        session->setCDM(cdm);
         cdm->CreateSessionAndGenerateRequest(promiseId, sessionType, cdmInitDataType, initData.data(), initData.size_bytes());
     };
+
+    session->setCDM(m_cdm);
 
     // clang-format off
     switchOnCDM(m_cdm, [] {}, [&](auto cdm10) {
@@ -471,7 +472,7 @@ void WVCDMSystem::onStorageId(uint32_t version,
     };
 
     // clang-format off
-    switchOnCDM(m_cdm, [] {}, [&](auto cdm10) {
+    switchOnCDMUnlocked(m_cdm, [] {}, [&](auto cdm10) {
       callback(cdm10);
     }, [&](auto cdm11) {
       callback(cdm11);
