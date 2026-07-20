@@ -454,6 +454,9 @@ static void setContext(GstElement* element, GstContext* context)
     if (gst_context_has_context_type(context, "drm-cdm-proxy")) {
         const GValue* value = gst_structure_get_value(
             gst_context_get_structure(context), "cdm-proxy");
+        if (!G_VALUE_HOLDS_POINTER(value))
+            return;
+
         auto* v = g_value_get_pointer(value);
         GST_DEBUG_OBJECT(self, "context value: %p", v);
         if (v) {
