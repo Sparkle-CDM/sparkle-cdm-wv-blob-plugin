@@ -368,7 +368,6 @@ OpenCDMError WVCDMSystem::setServerCertificate(std::span<const uint8_t> certific
     UNUSED_PARAM(locker);
 
     uint32_t promiseId = WideVineState::singleton().generateNewPromise();
-    GST_MEMDUMP("server certificate", certificate.data(), certificate.size_bytes());
 
     auto setCertificate = [&](auto cdm) {
         cdm->SetServerCertificate(promiseId, certificate.data(), certificate.size_bytes());
