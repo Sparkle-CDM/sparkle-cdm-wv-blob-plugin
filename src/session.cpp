@@ -34,7 +34,7 @@
 using namespace std;
 
 WVCDMSession::WVCDMSession(const char initDataType[],
-    const LicenseType licenseType, std::span<const uint8_t> initData,
+    const LicenseType licenseType,
     std::span<const uint8_t> CDMData,
     OpenCDMSessionCallbacks* callbacks,
     void* userData)
@@ -44,7 +44,6 @@ WVCDMSession::WVCDMSession(const char initDataType[],
     , m_licenseType(licenseType)
 {
     UNUSED_PARAM(initDataType);
-    UNUSED_PARAM(initData);
     UNUSED_PARAM(CDMData);
     m_decoder = new Decoder;
 }

@@ -34,6 +34,9 @@
 #include "fileio.h"
 #include "session.h"
 
+#include <gst/base/gstbytereader.h>
+#include <gst/base/gstbytewriter.h>
+
 GST_DEBUG_CATEGORY(sparkle_debug_category);
 #define GST_CAT_DEFAULT sparkle_debug_category
 
@@ -384,6 +387,95 @@ OpenCDMError WVCDMSystem::setServerCertificate(std::span<const uint8_t> certific
     return ERROR_NONE;
 }
 
+static GstBuffer* findWidevinePSSH(std::span<const uint8_t> initData)
+{
+    gint32 size;
+    GstByteReader reader;
+    GstByteWriter* writer = gst_byte_writer_new();
+
+    gst_byte_reader_init(&reader, initData.data(), initData.size());
+
+    const uint8_t pssh[] = { 0x70, 0x73, 0x73, 0x68 };
+    while (gst_byte_reader_get_remaining(&reader)) {
+        gst_byte_reader_get_int32_be(&reader, &size);
+
+        const uint8_t* box_type;
+        if (!gst_byte_reader_get_data(&reader, 4, &box_type)) {
+            GST_WARNING("Unable to get MP4 box type");
+            break;
+        }
+
+        uint8_t version;
+        if (!gst_byte_reader_peek_uint8(&reader, &version)) {
+            GST_WARNING("Unable to get version");
+            break;
+        }
+
+        g_autofree uint8_t* version_and_flags;
+        if (!gst_byte_reader_dup_data(&reader, 4, &version_and_flags)) {
+            GST_WARNING("Unable to get version and flags");
+            break;
+        }
+
+        g_autofree uint8_t* sys_id;
+        if (!gst_byte_reader_dup_data(&reader, 16, &sys_id)) {
+            GST_WARNING("Unable to get system ID");
+            break;
+        }
+
+        gint32 pssh_data_size;
+        if (!gst_byte_reader_get_int32_be(&reader, &pssh_data_size)) {
+            GST_WARNING("Unable to get PSSH data size");
+            break;
+        }
+
+        g_autofree uint8_t* pssh_data = nullptr;
+        if (pssh_data_size) {
+            if (!gst_byte_reader_dup_data(&reader, pssh_data_size, &pssh_data)) {
+                GST_WARNING("Unable to get PSSH data");
+                break;
+            }
+        }
+
+        gint32 kid_count = 0;
+        g_autofree uint8_t* kids = nullptr;
+        if (version == 1) {
+            if (!gst_byte_reader_get_int32_be(&reader, &kid_count)) {
+                GST_WARNING("Unable to get keyid count");
+                break;
+            }
+
+            if (kid_count) {
+                if (!gst_byte_reader_dup_data(&reader, 16 * kid_count, &kids)) {
+                    GST_WARNING("Unable to get keyids");
+                    break;
+                }
+            }
+        }
+
+        if (!memcmp(box_type, pssh, 4) && !memcmp(sys_id, wideVineCencSystemId, wideVineCencSystemIdSize)) {
+            gint32 box_size = 4 + 4 + 4 + 16 + 4 + pssh_data_size;
+            if (version == 1)
+                box_size += 4 + (16 * kid_count);
+            gst_byte_writer_put_int32_be(writer, box_size);
+            gst_byte_writer_put_data(writer, pssh, 4);
+            gst_byte_writer_put_data(writer, version_and_flags, 4);
+            gst_byte_writer_put_data(writer, sys_id, 16);
+            gst_byte_writer_put_int32_be(writer, pssh_data_size);
+            if (pssh_data_size)
+                gst_byte_writer_put_data(writer, pssh_data, pssh_data_size);
+            if (version == 1) {
+                gst_byte_writer_put_int32_be(writer, kid_count);
+                if (kid_count)
+                    gst_byte_writer_put_data(writer, kids, 16 * kid_count);
+            }
+            return gst_byte_writer_free_and_get_buffer(writer);
+        }
+    }
+    gst_byte_writer_free(writer);
+    return nullptr;
+}
+
 OpenCDMError WVCDMSystem::constructSession(const LicenseType licenseType,
     const char initDataType[], std::span<const uint8_t> initData,
     std::span<const uint8_t> CDMData, OpenCDMSessionCallbacks* callbacks, void* userData,
@@ -393,15 +485,15 @@ OpenCDMError WVCDMSystem::constructSession(const LicenseType licenseType,
     g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&s_mutex);
     UNUSED_PARAM(locker);
 
-    auto session = new WVCDMSession(initDataType, licenseType, initData,
+    auto initDataBuffer = findWidevinePSSH(initData);
+    if (!initDataBuffer) {
+        GST_WARNING("Unable to find Widevine PSSH box in init data");
+        return ERROR_FAIL;
+    }
+
+    auto session = new WVCDMSession(initDataType, licenseType,
         CDMData, callbacks,
         userData);
-
-    if (memcmp(&initData[12], wideVineCencSystemId, wideVineCencSystemIdSize) != 0) {
-        GST_DEBUG("Invalid systemID, skipping internal CDM session creation");
-        // session->setID("Foo");
-        return ERROR_NONE;
-    }
 
     uint32_t promiseId = WideVineState::singleton().generateNewPromise();
     cdm::SessionType sessionType = sessionTypeFromLicenseType(licenseType);
@@ -417,17 +509,21 @@ OpenCDMError WVCDMSystem::constructSession(const LicenseType licenseType,
         cdmInitDataType = cdm::InitDataType::kWebM;
     else {
         GST_ERROR("Unsupported init data type");
+        gst_buffer_unref(initDataBuffer);
         return ERROR_FAIL;
     }
 
-    GST_MEMDUMP("license request data", initData.data(), initData.size_bytes());
+    GstMapInfo mapInfo = GST_MAP_INFO_INIT;
+    gst_buffer_map(initDataBuffer, &mapInfo, GST_MAP_READ);
+
+    GST_MEMDUMP("license request data", mapInfo.data, mapInfo.size);
 
     auto requestLicenseCallback = [&](auto cdm) {
         GST_INFO(
             "Requesting license with CDM instance %p. Init data type: %s, promise: "
             "%u",
             cdm, initDataType, promiseId);
-        cdm->CreateSessionAndGenerateRequest(promiseId, sessionType, cdmInitDataType, initData.data(), initData.size_bytes());
+        cdm->CreateSessionAndGenerateRequest(promiseId, sessionType, cdmInitDataType, mapInfo.data, mapInfo.size);
     };
 
     session->setCDM(m_cdm);
@@ -439,6 +535,9 @@ OpenCDMError WVCDMSystem::constructSession(const LicenseType licenseType,
       requestLicenseCallback(cdm11);
     });
     // clang-format on
+
+    gst_buffer_unmap(initDataBuffer, &mapInfo);
+    gst_buffer_unref(initDataBuffer);
 
     *sprklSession = static_cast<SparkleCDMSession*>(session);
     return ERROR_NONE;

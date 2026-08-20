@@ -35,7 +35,7 @@
 class WVCDMSession final : public SparkleCDMSession {
 public:
     WVCDMSession(const char initDataType[],
-        const LicenseType licenseType, std::span<const uint8_t> initData,
+        const LicenseType licenseType,
                  std::span<const uint8_t> CDMData,
             OpenCDMSessionCallbacks* callbacks,
         void* userData);
