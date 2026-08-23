@@ -423,13 +423,13 @@ static GstBuffer* findFirstWidevinePSSHBox(std::span<const uint8_t> initData)
             break;
         }
 
-        g_autofree uint8_t* version_and_flags;
+        g_autofree uint8_t* version_and_flags = nullptr;
         if (!gst_byte_reader_dup_data(&reader, 4, &version_and_flags)) {
             GST_WARNING("Unable to get version and flags");
             break;
         }
 
-        g_autofree uint8_t* sys_id;
+        g_autofree uint8_t* sys_id = nullptr;
         if (!gst_byte_reader_dup_data(&reader, 16, &sys_id)) {
             GST_WARNING("Unable to get system ID");
             break;

@@ -304,7 +304,7 @@ bool Decoder::ensureVideoDecoderInitialized(const GstStructure* structure, const
             if (gst_buffer_map(codecData, &mapInfo, GST_MAP_READ)) {
                 GstBitReader br;
                 guint32 value;
-                guint8 profile;
+                guint8 profile = 0;
                 gst_bit_reader_init(&br, mapInfo.data, mapInfo.size);
                 gst_bit_reader_get_bits_uint32(&br, &value, 1); // marker
                 gst_bit_reader_get_bits_uint32(&br, &value, 7); // version
@@ -420,7 +420,6 @@ cdm::Status Decoder::decryptAndDecodeFrame(GstCaps* caps, GstBuffer* keyIDBuffer
     GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock)
 {
     cdm::Status decryptionResult = cdm::Status::kDecodeError;
-    bool keyRevoked = false;
     GstClockTime duration = 40 * GST_MSECOND;
     GstClockTime fakePTS = m_lastKnownPTS + duration;
     CDMWideVineVideoFrame videoFrame;
@@ -469,8 +468,6 @@ cdm::Status Decoder::decryptAndDecodeFrame(GstCaps* caps, GstBuffer* keyIDBuffer
     CDMWideVineVideoFrame firstFrame;
     bool remove = false;
     if (decryptionResult != cdm::Status::kSuccess) {
-        keyRevoked = decryptionResult == cdm::Status::kNoKey;
-
         firstFrame.makeItBlack(m_videoSize, GST_TIME_AS_USECONDS(fakePTS));
     } else {
         GstClockTime decodedFramePTS = videoFrame.Timestamp() * GST_USECOND;
@@ -508,7 +505,7 @@ cdm::Status Decoder::decryptAndDecodeFrame(GstCaps* caps, GstBuffer* keyIDBuffer
 
     firstFrame.updateGstBuffer(buffer);
 
-    g_autofree gchar* valid;
+    g_autofree gchar* valid = nullptr;
     if (GST_CLOCK_TIME_IS_VALID(m_lastKnownPTS)) {
         if (GST_BUFFER_PTS(buffer) > m_lastKnownPTS)
             valid = g_strdup("valid");
