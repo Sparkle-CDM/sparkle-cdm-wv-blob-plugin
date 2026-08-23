@@ -392,21 +392,28 @@ OpenCDMError WVCDMSystem::setServerCertificate(std::span<const uint8_t> certific
     return ERROR_NONE;
 }
 
-static GstBuffer* findWidevinePSSH(std::span<const uint8_t> initData)
+static GstBuffer* findFirstWidevinePSSHBox(std::span<const uint8_t> initData)
 {
-    gint32 size;
     GstByteReader reader;
-    GstByteWriter* writer = gst_byte_writer_new();
 
     gst_byte_reader_init(&reader, initData.data(), initData.size());
 
-    const uint8_t pssh[] = { 0x70, 0x73, 0x73, 0x68 };
+    static const uint8_t pssh_box_type[] = { 0x70, 0x73, 0x73, 0x68 };
     while (gst_byte_reader_get_remaining(&reader)) {
-        gst_byte_reader_get_int32_be(&reader, &size);
+        gint32 size;
+        if (!gst_byte_reader_get_int32_be(&reader, &size)) {
+            GST_WARNING("Unable to get MP4 box size");
+            break;
+        }
 
         const uint8_t* box_type;
         if (!gst_byte_reader_get_data(&reader, 4, &box_type)) {
             GST_WARNING("Unable to get MP4 box type");
+            break;
+        }
+
+        if (memcmp(box_type, pssh_box_type, 4) != 0) {
+            GST_WARNING("Detected non-PSSH box");
             break;
         }
 
@@ -458,12 +465,13 @@ static GstBuffer* findWidevinePSSH(std::span<const uint8_t> initData)
             }
         }
 
-        if (!memcmp(box_type, pssh, 4) && !memcmp(sys_id, wideVineCencSystemId, wideVineCencSystemIdSize)) {
+        if (!memcmp(sys_id, wideVineCencSystemId, wideVineCencSystemIdSize)) {
+            GstByteWriter* writer = gst_byte_writer_new();
             gint32 box_size = 4 + 4 + 4 + 16 + 4 + pssh_data_size;
             if (version == 1)
                 box_size += 4 + (16 * kid_count);
             gst_byte_writer_put_int32_be(writer, box_size);
-            gst_byte_writer_put_data(writer, pssh, 4);
+            gst_byte_writer_put_data(writer, pssh_box_type, 4);
             gst_byte_writer_put_data(writer, version_and_flags, 4);
             gst_byte_writer_put_data(writer, sys_id, 16);
             gst_byte_writer_put_int32_be(writer, pssh_data_size);
@@ -477,7 +485,7 @@ static GstBuffer* findWidevinePSSH(std::span<const uint8_t> initData)
             return gst_byte_writer_free_and_get_buffer(writer);
         }
     }
-    gst_byte_writer_free(writer);
+
     return nullptr;
 }
 
@@ -490,7 +498,7 @@ OpenCDMError WVCDMSystem::constructSession(const LicenseType licenseType,
     g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&s_mutex);
     UNUSED_PARAM(locker);
 
-    auto initDataBuffer = findWidevinePSSH(initData);
+    auto initDataBuffer = findFirstWidevinePSSHBox(initData);
     if (!initDataBuffer) {
         GST_WARNING("Unable to find Widevine PSSH box in init data");
         return ERROR_FAIL;
