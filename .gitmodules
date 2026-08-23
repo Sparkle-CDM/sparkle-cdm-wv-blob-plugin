@@ -1,0 +1,3 @@
+[submodule "cmake/generate-patch-commands"]
+	path = cmake/generate-patch-commands
+	url = https://github.com/Tulon/generate-patch-commands.git

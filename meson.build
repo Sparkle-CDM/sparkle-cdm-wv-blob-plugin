@@ -27,6 +27,9 @@ foreach f: the_files
   sources += 'src' / f
 endforeach
 
+cdm_proj = subproject('chromium-cdm')
+cdm_inc_dir = cdm_proj.get_variable('inc_dir')
+
 dependencies = [
   dependency('gmodule-2.0'),
   dependency('gstreamer-audio-1.0'),
@@ -41,5 +44,6 @@ dependencies = [
 shared_library('sparkle-cdm-widevine-blob',
   sources,
   dependencies: dependencies,
+  include_directories: [cdm_inc_dir],
   install_dir: get_option('prefix') / get_option('libdir') / 'sparkle-cdm',
   install: true)

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.10)
 project(sparkle-cdm-widevine-blob VERSION 0.1.0)
-
+set(CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED True)
 
@@ -18,8 +18,26 @@ pkg_check_modules(GST_PBUTILS REQUIRED gstreamer-pbutils-1.0)
 pkg_check_modules(THUNDER REQUIRED thunder)
 pkg_check_modules(SPRKL_GST REQUIRED sprkl-gst-1.0)
 
+include(ExternalProject)
+include(generate-patch-commands/GeneratePatchCommands)
+
+generate_patch_commands(
+	patch_commands USE_GIT_AM PATCHES
+	"${CMAKE_CURRENT_SOURCE_DIR}/subprojects/packagefiles/*.patch"
+)
+
+ExternalProject_Add(chromium-cdm
+  GIT_REPOSITORY "https://chromium.googlesource.com/chromium/cdm"
+  GIT_TAG "d6c4e1ea4c8fc3dcd98ac3ab5a981f63067223a4"
+  SOURCE_DIR "${CMAKE_SOURCE_DIR}/subprojects/chromium-cdm"
+  PATCH_COMMAND git reset --hard ${git_tag}
+	${patch_commands}
+  INSTALL_COMMAND ""
+)
+
 file(GLOB SRC_FILES "src/*.cpp")
 add_library(sparkle-cdm-widevine-blob SHARED ${SRC_FILES})
+add_dependencies(sparkle-cdm-widevine-blob chromium-cdm)
 
 target_include_directories(sparkle-cdm-widevine-blob PUBLIC
   ${GMODULE_INCLUDE_DIRS}
@@ -31,6 +49,7 @@ target_include_directories(sparkle-cdm-widevine-blob PUBLIC
   ${GST_PBUTILS_INCLUDE_DIRS}
   ${THUNDER_INCLUDE_DIRS}
   ${SPRKL_GST_INCLUDE_DIRS}
+  ${CMAKE_SOURCE_DIR}/subprojects/chromium-cdm
 )
 target_link_libraries(sparkle-cdm-widevine-blob
   ${GMODULE_LIBRARIES}

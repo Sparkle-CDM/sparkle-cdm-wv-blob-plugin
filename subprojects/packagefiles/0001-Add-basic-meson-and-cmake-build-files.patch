@@ -1,0 +1,32 @@
+From 0220607cadcd4f3792e625150f682d2303a530df Mon Sep 17 00:00:00 2001
+From: Philippe Normand <philn@igalia.com>
+Date: Sun, 23 Aug 2026 11:16:35 +0100
+Subject: [PATCH] Add basic meson and cmake build files
+
+---
+ CMakeLists.txt | 2 ++
+ meson.build    | 3 +++
+ 2 files changed, 5 insertions(+)
+ create mode 100644 CMakeLists.txt
+ create mode 100644 meson.build
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+new file mode 100644
+index 0000000..ed83aa8
+--- /dev/null
++++ b/CMakeLists.txt
+@@ -0,0 +1,2 @@
++cmake_minimum_required(VERSION 3.10)
++project(chromium-cdm VERSION 0.1.0)
+diff --git a/meson.build b/meson.build
+new file mode 100644
+index 0000000..024cd2a
+--- /dev/null
++++ b/meson.build
+@@ -0,0 +1,3 @@
++project('chromium-cdm', 'cpp', version: '0.1.0')
++
++inc_dir = include_directories(['.'])
+-- 
+2.55.0
+

@@ -47,12 +47,12 @@ void CDMWideVineVideoFrame::makeItBlack(cdm::Size size, int64_t timestamp)
         m_buffer->Destroy();
     SetFrameBuffer(buffer);
 
-    SetPlaneOffset(cdm::VideoPlane::kYPlane, 0);
-    SetPlaneOffset(cdm::VideoPlane::kUPlane, ySize);
-    SetPlaneOffset(cdm::VideoPlane::kVPlane, ySize);
-    SetStride(cdm::VideoPlane::kYPlane, size.width);
-    SetStride(cdm::VideoPlane::kUPlane, stride);
-    SetStride(cdm::VideoPlane::kVPlane, stride);
+    SetPlaneOffset(cdm::kYPlane, 0);
+    SetPlaneOffset(cdm::kUPlane, ySize);
+    SetPlaneOffset(cdm::kVPlane, ySize);
+    SetStride(cdm::kYPlane, size.width);
+    SetStride(cdm::kUPlane, stride);
+    SetStride(cdm::kVPlane, stride);
 }
 
 void CDMWideVineVideoFrame::updateGstBuffer(GstBuffer* buffer)
@@ -60,12 +60,12 @@ void CDMWideVineVideoFrame::updateGstBuffer(GstBuffer* buffer)
     GstMemory* mem = reinterpret_cast<CDMWideVineBuffer*>(m_buffer)->stealGstMemory();
     gst_buffer_replace_all_memory(buffer, mem);
 
-    gsize offsets[3] = { m_planeOffsets[cdm::VideoPlane::kYPlane],
-        m_planeOffsets[cdm::VideoPlane::kUPlane],
-        m_planeOffsets[cdm::VideoPlane::kVPlane] };
-    gint strides[3] = { static_cast<gint>(m_stride[cdm::VideoPlane::kYPlane]),
-        static_cast<gint>(m_stride[cdm::VideoPlane::kUPlane]),
-        static_cast<gint>(m_stride[cdm::VideoPlane::kVPlane]) };
+    gsize offsets[3] = { m_planeOffsets[cdm::kYPlane],
+        m_planeOffsets[cdm::kUPlane],
+        m_planeOffsets[cdm::kVPlane] };
+    gint strides[3] = { static_cast<gint>(m_stride[cdm::kYPlane]),
+        static_cast<gint>(m_stride[cdm::kUPlane]),
+        static_cast<gint>(m_stride[cdm::kVPlane]) };
 
     gst_buffer_add_video_meta_full(buffer, GST_VIDEO_FRAME_FLAG_NONE,
         GST_VIDEO_FORMAT_I420, m_size.width,
