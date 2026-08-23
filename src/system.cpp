@@ -101,7 +101,12 @@ static void loadLibrary(GError** error)
 
     g_mutex_init(&s_mutex);
 
-    g_autofree gchar* path = g_build_filename(g_get_user_cache_dir(), "widevine", "libwidevinecdm." G_MODULE_SUFFIX, nullptr);
+    g_autofree gchar* path;
+    const gchar* custom_path = g_getenv("WIDEVINE_CDM_BLOB");
+    if (custom_path)
+        path = g_strdup(custom_path);
+    else
+        path = g_build_filename(g_get_user_cache_dir(), "widevine", "libwidevinecdm." G_MODULE_SUFFIX, nullptr);
 
     s_library = g_module_open(path, G_MODULE_BIND_LAZY);
     if (!s_library) {
