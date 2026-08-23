@@ -1,11 +1,14 @@
 
-project('sparkle-cdm-widevine-blob', 'cpp',
-        version: '0.1.0',
-        default_options: [ 'warning_level=2',
-                           'cpp_std=c++20',
-                           'buildtype=debugoptimized'
-                         ],
-       )
+project(
+  'sparkle-cdm-widevine-blob',
+  'cpp',
+  version: '0.1.0',
+  default_options: [
+    'warning_level=2',
+    'cpp_std=c++20',
+    'buildtype=debugoptimized',
+  ],
+)
 
 the_files = [
   'buffer.cpp',
@@ -23,7 +26,7 @@ the_files = [
 ]
 
 sources = []
-foreach f: the_files
+foreach f : the_files
   sources += 'src' / f
 endforeach
 
@@ -41,9 +44,11 @@ dependencies = [
   dependency('sprkl-gst-1.0'),
 ]
 
-shared_library('sparkle-cdm-widevine-blob',
+shared_library(
+  'sparkle-cdm-widevine-blob',
   sources,
   dependencies: dependencies,
   include_directories: [cdm_inc_dir],
   install_dir: get_option('prefix') / get_option('libdir') / 'sparkle-cdm',
-  install: true)
+  install: true,
+)
