@@ -96,6 +96,10 @@ public:
     OpenCDMError setServerCertificate(std::span<const uint8_t>) final;
     OpenCDMError constructSession(const LicenseType, const char initDataType[], std::span<const uint8_t> initData, std::span<const uint8_t> cdmData, OpenCDMSessionCallbacks*, void*, SparkleCDMSession**) final;
 
+#if THUNDER_HAS_OCDM_SUPPORTED_ROBUSTNESS
+    std::vector<std::string> robustnessLevels() final { return { "", "SW_SECURE_DECODE", "SW_SECURE_CRYPTO" }; }
+#endif
+
     void* selectHost(int version);
 
     std::optional<WVCDMSession*> getSessionWithID(std::string sessionId);

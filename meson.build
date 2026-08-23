@@ -44,9 +44,21 @@ dependencies = [
   dependency('sprkl-gst-1.0'),
 ]
 
+
+compiler = meson.get_compiler('cpp')
+if compiler.has_function(
+  'opencdm_system_supported_robustness',
+  prefix: '#include <open_cdm.h>',
+)
+  extra_cpp_args = ['-DTHUNDER_HAS_OCDM_SUPPORTED_ROBUSTNESS=1']
+else
+  extra_cpp_args = ['-DTHUNDER_HAS_OCDM_SUPPORTED_ROBUSTNESS=0']
+endif
+
 shared_library(
   'sparkle-cdm-widevine-blob',
   sources,
+  cpp_args: extra_cpp_args,
   dependencies: dependencies,
   include_directories: [cdm_inc_dir],
   install_dir: get_option('prefix') / get_option('libdir') / 'sparkle-cdm',

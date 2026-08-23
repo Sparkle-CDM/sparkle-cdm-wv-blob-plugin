@@ -18,6 +18,14 @@ pkg_check_modules(GST_PBUTILS REQUIRED gstreamer-pbutils-1.0)
 pkg_check_modules(THUNDER REQUIRED thunder)
 pkg_check_modules(SPRKL_GST REQUIRED sprkl-gst-1.0)
 
+include(CheckCXXSymbolExists)
+check_cxx_symbol_exists(opencdm_system_supported_robustness ${THUNDER_INCLUDE_DIRS}/open_cdm.h HAS_OCDM_SUPPORTED_ROBUSTNESS)
+if (HAS_OCDM_SUPPORTED_ROBUSTNESS)
+  add_definitions(-DTHUNDER_HAS_OCDM_SUPPORTED_ROBUSTNESS=1)
+else ()
+  add_definitions(-DTHUNDER_HAS_OCDM_SUPPORTED_ROBUSTNESS=0)
+endif ()
+
 include(ExternalProject)
 include(generate-patch-commands/GeneratePatchCommands)
 
