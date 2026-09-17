@@ -33,7 +33,7 @@
 class InputBufferHolder {
 public:
     InputBufferHolder(GstCaps*, GstBuffer* keyID, GstBuffer* ivBuffer, GstBuffer* buffer,
-        unsigned subSampleCount, GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock);
+        unsigned subSampleCount, GstBuffer* subSamplesBuffer);
     ~InputBufferHolder();
 
     const cdm::InputBuffer_2* inputBuffer2() const { return &m_inputBuffer2; }

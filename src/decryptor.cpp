@@ -87,7 +87,7 @@ static gboolean proposeAllocation(GstBaseTransform*, GstQuery*, GstQuery*)
 }
 
 static GstStructure* preferredFormat(SparkleBlobDecryptor* self,
-    GstStructure* structure, const char* encryptionScheme)
+    GstStructure* structure, cdm::EncryptionScheme encryptionScheme)
 {
     if (!self->decoder)
         return nullptr;
@@ -127,8 +127,13 @@ static GstCaps* transformCaps(GstBaseTransform* base, GstPadDirection direction,
     unsigned size = gst_caps_get_size(caps);
     for (unsigned i = 0; i < size; ++i) {
         GstStructure* incomingStructure = gst_caps_get_structure(caps, i);
-        const char* encryptionScheme = gst_structure_get_name(incomingStructure);
+        auto encryptionScheme = cdm::EncryptionScheme::kCenc;
         g_autoptr(GstStructure) outgoingStructure = nullptr;
+
+        const gchar* cipher_mode = gst_structure_get_string(incomingStructure, "cipher-mode");
+        if (!g_strcmp0(cipher_mode, "cbcs")) {
+            encryptionScheme = cdm::EncryptionScheme::kCbcs;
+        }
 
         if (direction == GST_PAD_SINK) {
             bool canDoPassthrough = false;
@@ -179,7 +184,7 @@ static GstCaps* transformCaps(GstBaseTransform* base, GstPadDirection direction,
                     WIDEVINE_UUID, "original-media-type", G_TYPE_STRING,
                     gst_structure_get_name(incomingStructure), nullptr);
 
-                gst_structure_set_name(outgoingStructure, encryptionScheme);
+                // gst_structure_set_name(outgoingStructure, encryptionScheme);
             }
         }
         bool duplicate = false;
@@ -314,15 +319,6 @@ static GstFlowReturn transformInPlace(GstBaseTransform* base,
     auto* structure = gst_caps_get_structure(outputCaps, 0);
     const char* mediaType = gst_structure_get_name(structure);
 
-    unsigned cryptByteBlock = 0;
-    unsigned skipByteBlock = 0;
-    const char* encryptionScheme = gst_structure_get_name(protectionMeta->info);
-
-    if (g_str_equal(encryptionScheme, "application/x-cbcs")) {
-        gst_structure_get_uint(protectionMeta->info, "crypt_byte_block", &cryptByteBlock);
-        gst_structure_get_uint(protectionMeta->info, "skip_byte_block", &skipByteBlock);
-    }
-
     // The CDM instance needs to be negotiated before we can begin decryption.
     if (!self->decoder || !self->decoder->provisioned(keyIDBuffer)) {
         GST_DEBUG_OBJECT(self, "CDM not available, going to wait for it, decoder: %p", self->decoder);
@@ -344,10 +340,10 @@ static GstFlowReturn transformInPlace(GstBaseTransform* base,
     // FIXME: decryptAndDecode audio doesn't work properly.
     if (g_str_equal(mediaType, "video/x-raw") || g_str_equal(mediaType, "audio/x-raw")) {
         result = self->decoder->decryptAndDecode(inputCaps, keyIDBuffer, ivBuffer, buffer,
-            subSampleCount, subSamplesBuffer, cryptByteBlock, skipByteBlock);
+            subSampleCount, subSamplesBuffer);
     } else
         result = self->decoder->decrypt(inputCaps, keyIDBuffer, ivBuffer, buffer,
-            subSampleCount, subSamplesBuffer, cryptByteBlock, skipByteBlock);
+            subSampleCount, subSamplesBuffer);
 
     g_mutex_unlock(&self->cdmAttachmentMutex);
 

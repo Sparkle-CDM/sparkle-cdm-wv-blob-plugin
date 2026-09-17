@@ -42,29 +42,29 @@ public:
     Decoder() = default;
     ~Decoder() = default;
 
-    GstStructure* preferredFormat(GstStructure*, const char*);
-    bool ensureAudioDecoderInitialized(const GstStructure*, const char*);
-    bool ensureVideoDecoderInitialized(const GstStructure*, const char*);
+    GstStructure* preferredFormat(GstStructure*, cdm::EncryptionScheme);
+    bool ensureAudioDecoderInitialized(const GstStructure*, cdm::EncryptionScheme);
+    bool ensureVideoDecoderInitialized(const GstStructure*, cdm::EncryptionScheme);
     void resetDecoder(const char* mediaType);
 
     bool provisioned(GstBuffer* keyIDBuffer) const;
 
     cdm::Status decrypt(GstCaps*, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer,
         GstBuffer* buffer, unsigned subSampleCount,
-        GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock);
+        GstBuffer* subSamplesBuffer);
     cdm::Status decryptAndDecode(GstCaps*, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer,
         GstBuffer* buffer, unsigned subSampleCount,
-        GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock);
+        GstBuffer* subSamplesBuffer);
 
 private:
     cdm::Status decryptAndDecodeSamples(GstCaps* caps, GstBuffer* keyIDBuffer,
         GstBuffer* ivBuffer, GstBuffer* buffer,
         unsigned subSampleCount,
-        GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock);
+        GstBuffer* subSamplesBuffer);
     cdm::Status decryptAndDecodeFrame(GstCaps*, GstBuffer* keyIDBuffer,
         GstBuffer* ivBuffer, GstBuffer* buffer,
         unsigned subSampleCount,
-        GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock);
+        GstBuffer* subSamplesBuffer);
 
     ContentDecryptionModule m_cdm;
     bool m_prerolled;

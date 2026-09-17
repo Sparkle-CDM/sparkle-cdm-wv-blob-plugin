@@ -113,7 +113,7 @@ void Decoder::resetDecoder(const char* mediaType)
     // clang-format on
 }
 
-GstStructure* Decoder::preferredFormat(GstStructure* structure, const char* encryptionScheme)
+GstStructure* Decoder::preferredFormat(GstStructure* structure, cdm::EncryptionScheme encryptionScheme)
 {
     const char* mediaType = gst_structure_get_name(structure);
     GST_INFO("Caps: %" GST_PTR_FORMAT, structure);
@@ -173,7 +173,7 @@ GstStructure* Decoder::preferredFormat(GstStructure* structure, const char* encr
     return nullptr;
 }
 
-bool Decoder::ensureAudioDecoderInitialized(const GstStructure* structure, const char* encryptionScheme)
+bool Decoder::ensureAudioDecoderInitialized(const GstStructure* structure, cdm::EncryptionScheme encryptionScheme)
 {
     if (m_audioDecoderInitStatus == cdm::Status::kSuccess)
         return true;
@@ -201,11 +201,7 @@ bool Decoder::ensureAudioDecoderInitialized(const GstStructure* structure, const
     audioDecoderConfig.channel_count = GST_AUDIO_INFO_CHANNELS(&info);
     audioDecoderConfig.bits_per_channel = GST_AUDIO_INFO_WIDTH(&info) / audioDecoderConfig.channel_count;
     audioDecoderConfig.samples_per_second = GST_AUDIO_INFO_RATE(&info);
-
-    if (g_str_equal(encryptionScheme, "application/x-cenc"))
-        audioDecoderConfig.encryption_scheme = cdm::EncryptionScheme::kCenc;
-    else if (g_str_equal(encryptionScheme, "application/x-cbcs"))
-        audioDecoderConfig.encryption_scheme = cdm::EncryptionScheme::kCbcs;
+    audioDecoderConfig.encryption_scheme = encryptionScheme;
 
     GST_INFO("%d channels, %d bits per channel, %d samples per second",
         audioDecoderConfig.channel_count,
@@ -229,18 +225,15 @@ bool Decoder::ensureAudioDecoderInitialized(const GstStructure* structure, const
     return m_audioDecoderInitStatus == cdm::Status::kSuccess;
 }
 
-bool Decoder::ensureVideoDecoderInitialized(const GstStructure* structure, const char* encryptionScheme)
+bool Decoder::ensureVideoDecoderInitialized(const GstStructure* structure, cdm::EncryptionScheme encryptionScheme)
 {
     if (m_videoDecoderInitStatus == cdm::Status::kSuccess)
         return true;
 
-    GST_INFO("Encryption scheme: %s, encoded format: %" GST_PTR_FORMAT, encryptionScheme, structure);
+    GST_INFO("Encryption scheme: %s, encoded format: %" GST_PTR_FORMAT, encryptionScheme == cdm::EncryptionScheme::kCenc ? "cenc" : "cbcs", structure);
     cdm::VideoDecoderConfig_2 videoDecoderConfig;
     videoDecoderConfig.format = cdm::VideoFormat::kI420;
-    if (g_str_equal(encryptionScheme, "application/x-cenc"))
-        videoDecoderConfig.encryption_scheme = cdm::EncryptionScheme::kCenc;
-    else if (g_str_equal(encryptionScheme, "application/x-cbcs"))
-        videoDecoderConfig.encryption_scheme = cdm::EncryptionScheme::kCbcs;
+    videoDecoderConfig.encryption_scheme = encryptionScheme;
 
     cdm::Status status;
 
@@ -363,23 +356,23 @@ bool Decoder::ensureVideoDecoderInitialized(const GstStructure* structure, const
 cdm::Status Decoder::decryptAndDecode(GstCaps* caps, GstBuffer* keyIDBuffer,
     GstBuffer* ivBuffer, GstBuffer* buffer,
     unsigned subSampleCount,
-    GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock)
+    GstBuffer* subSamplesBuffer)
 {
     GstStructure* structure = gst_caps_get_structure(caps, 0);
     const char* mediaType = gst_structure_get_name(structure);
 
     if (g_str_has_prefix(mediaType, "audio"))
         return decryptAndDecodeSamples(caps, keyIDBuffer, ivBuffer, buffer,
-            subSampleCount, subSamplesBuffer, cryptByteBlock, skipByteBlock);
+            subSampleCount, subSamplesBuffer);
     else
         return decryptAndDecodeFrame(caps, keyIDBuffer, ivBuffer, buffer,
-            subSampleCount, subSamplesBuffer, cryptByteBlock, skipByteBlock);
+            subSampleCount, subSamplesBuffer);
 }
 
 cdm::Status Decoder::decryptAndDecodeSamples(GstCaps* caps, GstBuffer* keyIDBuffer,
     GstBuffer* ivBuffer, GstBuffer* buffer,
     unsigned subSampleCount,
-    GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock)
+    GstBuffer* subSamplesBuffer)
 {
     UNUSED_PARAM(caps);
     TRACE_MARKER;
@@ -390,7 +383,7 @@ cdm::Status Decoder::decryptAndDecodeSamples(GstCaps* caps, GstBuffer* keyIDBuff
 
     auto callback = [&](auto cdm) {
         auto bufferHolder = new InputBufferHolder(caps, keyIDBuffer, ivBuffer, buffer,
-            subSampleCount, subSamplesBuffer, cryptByteBlock, skipByteBlock);
+            subSampleCount, subSamplesBuffer);
         const cdm::InputBuffer_2* encryptedBuffer = bufferHolder->inputBuffer2();
         decryptionResult = cdm->DecryptAndDecodeSamples(*encryptedBuffer, &audioFrames);
         delete bufferHolder;
@@ -417,7 +410,7 @@ cdm::Status Decoder::decryptAndDecodeSamples(GstCaps* caps, GstBuffer* keyIDBuff
 cdm::Status Decoder::decryptAndDecodeFrame(GstCaps* caps, GstBuffer* keyIDBuffer,
     GstBuffer* ivBuffer, GstBuffer* buffer,
     unsigned subSampleCount,
-    GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock)
+    GstBuffer* subSamplesBuffer)
 {
     cdm::Status decryptionResult = cdm::Status::kDecodeError;
     GstClockTime duration = 40 * GST_MSECOND;
@@ -451,7 +444,7 @@ cdm::Status Decoder::decryptAndDecodeFrame(GstCaps* caps, GstBuffer* keyIDBuffer
 
     auto callback = [&](auto cdm) {
         auto* bufferHolder = new InputBufferHolder(caps, keyIDBuffer, ivBuffer, inputBuffer, subSampleCount,
-            subSamplesBuffer, cryptByteBlock, skipByteBlock);
+            subSamplesBuffer);
         const cdm::InputBuffer_2* encryptedBuffer = bufferHolder->inputBuffer2();
         decryptionResult = cdm->DecryptAndDecodeFrame(*encryptedBuffer, &videoFrame);
         delete bufferHolder;
@@ -542,7 +535,7 @@ cdm::Status Decoder::decryptAndDecodeFrame(GstCaps* caps, GstBuffer* keyIDBuffer
 
 cdm::Status Decoder::decrypt(GstCaps* caps, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer,
     GstBuffer* buffer, unsigned subSampleCount,
-    GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock)
+    GstBuffer* subSamplesBuffer)
 {
     cdm::Status decryptionResult = cdm::Status::kDecryptError;
 
@@ -554,9 +547,11 @@ cdm::Status Decoder::decrypt(GstCaps* caps, GstBuffer* keyIDBuffer, GstBuffer* i
             caps = meta->caps;
     }
 
+    GST_TRACE("Input caps: %" GST_PTR_FORMAT, caps);
+
     CDMWideVineDecryptedBlock decryptedBlock;
     auto* bufferHolder = new InputBufferHolder(caps, keyIDBuffer, ivBuffer, buffer,
-        subSampleCount, subSamplesBuffer, cryptByteBlock, skipByteBlock);
+        subSampleCount, subSamplesBuffer);
     if (hasValidCDM(m_cdm)) {
         const cdm::InputBuffer_2* encryptedBuffer = bufferHolder->inputBuffer2();
         if (!encryptedBuffer) {

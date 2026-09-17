@@ -120,15 +120,22 @@ void InputBufferHolder::removeADTSHeader(GstBuffer* buffer)
 
 InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer* ivBuffer,
     GstBuffer* buffer, unsigned subSampleCount,
-    GstBuffer* subSamplesBuffer, unsigned cryptByteBlock, unsigned skipByteBlock)
+    GstBuffer* subSamplesBuffer)
 {
     GstStructure* structure = nullptr;
     const gchar* mediaType = nullptr;
     m_isAAC = false;
 
+    auto encryptionScheme = cdm::EncryptionScheme::kCenc;
+
     if (caps && !gst_caps_is_empty(caps)) {
         structure = gst_caps_get_structure(caps, 0);
         mediaType = gst_structure_get_string(structure, "original-media-type");
+
+        const gchar* cipher_mode = gst_structure_get_string(structure, "cipher-mode");
+        if (!g_strcmp0(cipher_mode, "cbcs")) {
+            encryptionScheme = cdm::EncryptionScheme::kCbcs;
+        }
     }
 
     static std::atomic<uint64_t> s_id;
@@ -188,6 +195,13 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
     } else
         m_buffer = m_isAAC ? inputBuffer : gst_buffer_ref(inputBuffer);
 
+    unsigned cryptByteBlock = 0;
+    unsigned skipByteBlock = 0;
+    if (encryptionScheme == cdm::EncryptionScheme::kCbcs) {
+        gst_structure_get_uint(protectionMeta->info, "crypt_byte_block", &cryptByteBlock);
+        gst_structure_get_uint(protectionMeta->info, "skip_byte_block", &skipByteBlock);
+    }
+
     m_bufferMapped = gst_buffer_map(m_buffer, &m_bufferMap, GST_MAP_READ);
     if (!m_bufferMapped) {
         GST_ERROR_ID(id(), "Encrypted buffer can't be mapped");
@@ -243,23 +257,25 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
             sampleIndex++;
         }
         gst_byte_reader_free(reader);
-        m_inputBuffer2.encryption_scheme = cdm::EncryptionScheme::kCenc;
         m_inputBuffer2.num_subsamples = subSampleCount;
     } else {
         if (m_isAAC) {
-            m_inputBuffer2.encryption_scheme = cdm::EncryptionScheme::kCenc;
             m_subSamples = g_new0(cdm::SubsampleEntry, 1);
             m_subSamples[0].clear_bytes = ADTS_HEADERS_LENGTH;
             m_subSamples[0].cipher_bytes = m_bufferMap.size - ADTS_HEADERS_LENGTH;
             GST_TRACE_ID(id(), "AAC sample: %" G_GUINT32_FORMAT " clear bytes, %" G_GUINT32_FORMAT " encrypted bytes",
                 m_subSamples[0].clear_bytes, m_subSamples[0].cipher_bytes);
             m_inputBuffer2.num_subsamples = 1;
-        } else if (cryptByteBlock || skipByteBlock) {
-            // FIXME: check caps instead.
-            m_inputBuffer2.encryption_scheme = cdm::EncryptionScheme::kCbcs;
-            m_inputBuffer2.pattern.crypt_byte_block = cryptByteBlock;
-            m_inputBuffer2.pattern.skip_byte_block = skipByteBlock;
         }
+    }
+
+    m_inputBuffer2.encryption_scheme = encryptionScheme;
+    if (encryptionScheme == cdm::EncryptionScheme::kCbcs) {
+        m_inputBuffer2.pattern.crypt_byte_block = 0;
+        m_inputBuffer2.pattern.skip_byte_block = 0;
+        gst_structure_get_uint(protectionMeta->info, "crypt_byte_block", &m_inputBuffer2.pattern.crypt_byte_block);
+        gst_structure_get_uint(protectionMeta->info, "skip_byte_block", &m_inputBuffer2.pattern.skip_byte_block);
+        GST_TRACE_ID(id(), "CBCS input buffer, crypt_byte_block: %u, skip_byte_block: %u", m_inputBuffer2.pattern.crypt_byte_block, m_inputBuffer2.pattern.skip_byte_block);
     }
 
     m_inputBuffer2.data = m_bufferMap.data;
