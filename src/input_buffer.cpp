@@ -25,6 +25,7 @@
 
 #include "input_buffer.h"
 
+#include <atomic>
 #include <gst/base/gstbytereader.h>
 #include <gst/pbutils/codec-utils.h>
 
@@ -48,7 +49,7 @@ GstBuffer* InputBufferHolder::prependADTSHeaders(GstBuffer* inputBuffer, GstCaps
     GstBuffer* result = gst_buffer_copy(inputBuffer);
 
     if (hasADTSHeader(inputBuffer)) {
-        GST_DEBUG("ADTS header found. Not adding a new one");
+        GST_DEBUG_ID(id(), "ADTS header found. Not adding a new one");
         return result;
     }
 
@@ -81,7 +82,7 @@ GstBuffer* InputBufferHolder::prependADTSHeaders(GstBuffer* inputBuffer, GstCaps
     } else if (!strcmp(profileString, "ltp")) {
         profile = 4;
     } else {
-        GST_WARNING("Unsupported AAC profile: %s", profileString);
+        GST_WARNING_ID(id(), "Unsupported AAC profile: %s", profileString);
         return nullptr;
     }
 
@@ -130,6 +131,22 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
         mediaType = gst_structure_get_string(structure, "original-media-type");
     }
 
+    static std::atomic<uint64_t> s_id;
+
+    std::ostringstream sstream;
+    if (mediaType) {
+        auto tokens = g_strsplit(mediaType, "/", 2);
+        sstream << tokens[0] << "-inputbuf-" << s_id.fetch_add(1);
+        g_strfreev(tokens);
+    } else {
+        sstream << "inputbuf-" << s_id.fetch_add(1);
+    }
+
+    m_id = sstream.str();
+
+    GST_TRACE_ID(id(), "Input caps: %" GST_PTR_FORMAT, caps);
+    GST_TRACE_ID(id(), "Encrypted buffer: %" GST_PTR_FORMAT, buffer);
+
     GstBuffer* inputBuffer = buffer;
     g_autoptr(GstBuffer) transformedBuffer = nullptr;
 
@@ -147,23 +164,24 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
 
     m_keyIDMapped = gst_buffer_map(m_keyID, &m_keyIDMap, GST_MAP_READ);
     if (!m_keyIDMapped) {
-        GST_ERROR("keyID buffer can't be mapped");
+        GST_ERROR_ID(id(), "keyID buffer can't be mapped");
         return;
     }
 
     m_iv = gst_buffer_ref(ivBuffer);
     m_ivMapped = gst_buffer_map(m_iv, &m_ivMap, GST_MAP_READ);
     if (!m_ivMapped) {
-        GST_ERROR("IV buffer can't be mapped");
+        GST_ERROR_ID(id(), "IV buffer can't be mapped");
         return;
     }
 
     GstProtectionMeta* protectionMeta = reinterpret_cast<GstProtectionMeta*>(
         gst_buffer_get_protection_meta(buffer));
+    GST_TRACE_ID(id(), "Protection meta: %" GST_PTR_FORMAT, protectionMeta->info);
     gint headerSize = 0;
     gst_structure_get_int(protectionMeta->info, "codec-data-size", &headerSize);
     if (headerSize) {
-        GST_TRACE("Header size: %d", headerSize);
+        GST_TRACE_ID(id(), "Header size: %d", headerSize);
         m_buffer = gst_buffer_make_writable(inputBuffer);
         gst_buffer_remove_meta(m_buffer,
             reinterpret_cast<GstMeta*>(protectionMeta));
@@ -172,15 +190,15 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
 
     m_bufferMapped = gst_buffer_map(m_buffer, &m_bufferMap, GST_MAP_READ);
     if (!m_bufferMapped) {
-        GST_ERROR("Encrypted buffer can't be mapped");
+        GST_ERROR_ID(id(), "Encrypted buffer can't be mapped");
         return;
     }
 
-    GST_TRACE("Parsing %u sub-samples", subSampleCount);
+    GST_TRACE_ID(id(), "Parsing %u sub-samples", subSampleCount);
     m_inputBuffer2.num_subsamples = subSampleCount;
     if (subSampleCount) {
         if (!subSamplesBuffer) {
-            GST_ERROR("No sub-samples buffer");
+            GST_ERROR_ID(id(), "No sub-samples buffer");
             return;
         }
 
@@ -188,7 +206,7 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
         m_subSamplesBufferMapped = gst_buffer_map(
             m_subSamplesBuffer, &m_subSamplesBufferMap, GST_MAP_READ);
         if (!m_subSamplesBufferMapped) {
-            GST_ERROR("Sub-samples buffer can't be mapped");
+            GST_ERROR_ID(id(), "Sub-samples buffer can't be mapped");
             return;
         }
 
@@ -217,8 +235,7 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
 
             if (sampleIndex > subSampleCount - 1)
                 break;
-            GST_TRACE("Sample %u: %" G_GUINT16_FORMAT
-                      " clear bytes, %" G_GUINT32_FORMAT " encrypted bytes",
+            GST_TRACE_ID(id(), "Sample %u: %" G_GUINT16_FORMAT " clear bytes, %" G_GUINT32_FORMAT " encrypted bytes",
                 sampleIndex, nBytesClear, nBytesEncrypted);
             m_subSamples[sampleIndex].clear_bytes = nBytesClear;
             m_subSamples[sampleIndex].cipher_bytes = nBytesEncrypted;
@@ -234,8 +251,7 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
             m_subSamples = g_new0(cdm::SubsampleEntry, 1);
             m_subSamples[0].clear_bytes = ADTS_HEADERS_LENGTH;
             m_subSamples[0].cipher_bytes = m_bufferMap.size - ADTS_HEADERS_LENGTH;
-            GST_TRACE("AAC sample: %" G_GUINT32_FORMAT
-                      " clear bytes, %" G_GUINT32_FORMAT " encrypted bytes",
+            GST_TRACE_ID(id(), "AAC sample: %" G_GUINT32_FORMAT " clear bytes, %" G_GUINT32_FORMAT " encrypted bytes",
                 m_subSamples[0].clear_bytes, m_subSamples[0].cipher_bytes);
             m_inputBuffer2.num_subsamples = 1;
         } else if (cryptByteBlock || skipByteBlock) {

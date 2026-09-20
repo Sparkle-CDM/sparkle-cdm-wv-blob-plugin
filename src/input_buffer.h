@@ -26,7 +26,8 @@
 #pragma once
 
 #include <gst/gst.h>
-
+#include <string>
+#include <sstream>
 #include "common.h"
 
 class InputBufferHolder {
@@ -40,9 +41,12 @@ public:
     bool adtsHeaderAdded() const { return m_adtsHeaderAdded; }
     static void removeADTSHeader(GstBuffer*);
 
+    const char* id() const { return m_id.c_str(); }
+
 private:
     GstBuffer* prependADTSHeaders(GstBuffer*, GstCaps*);
 
+    std::string m_id;
     cdm::SubsampleEntry* m_subSamples{ nullptr };
     GstBuffer* m_buffer{ nullptr };
     GstBuffer* m_subSamplesBuffer{ nullptr };
