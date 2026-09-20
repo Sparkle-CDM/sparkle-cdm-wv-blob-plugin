@@ -555,34 +555,39 @@ cdm::Status Decoder::decrypt(GstCaps* caps, GstBuffer* keyIDBuffer, GstBuffer* i
     if (hasValidCDM(m_cdm)) {
         const cdm::InputBuffer_2* encryptedBuffer = bufferHolder->inputBuffer2();
         if (!encryptedBuffer) {
-            GST_WARNING("Invalid encrypted buffer");
+            GST_WARNING_ID(bufferHolder->id(), "Invalid encrypted buffer");
             delete bufferHolder;
             return decryptionResult;
         }
 
         auto callback = [&](auto cdm) {
+            GST_TRACE_ID(bufferHolder->id(), "Decrypting input buffer");
             decryptionResult = cdm->Decrypt(*encryptedBuffer, &decryptedBlock);
         };
 
         // clang-format off
         switchOnCDM(m_cdm, [] {}, [&](auto cdm10) {
+          GST_TRACE_ID(bufferHolder->id(), "Decrypting input buffer with cdm10 %p", cdm10);
           callback(cdm10);
         }, [&](auto cdm11) {
+          GST_TRACE_ID(bufferHolder->id(), "Decrypting input buffer with cdm11 %p", cdm11);
           callback(cdm11);
         });
         // clang-format on
     }
     bool adtsHeaderAdded = bufferHolder->adtsHeaderAdded();
+
+    GST_TRACE_ID(bufferHolder->id(), "Decryption result: %s", cdm_status(decryptionResult));
+    if (decryptionResult != cdm::Status::kSuccess) {
+        GST_ERROR_ID(bufferHolder->id(), "Decryption failed");
+    }
     delete bufferHolder;
 
-    GST_TRACE("Decryption result: %s", cdm_status(decryptionResult));
     if (decryptionResult == cdm::Status::kSuccess) {
         cdm::Buffer* decryptedBuffer = decryptedBlock.DecryptedBuffer();
         gst_buffer_replace_all_memory(
             buffer,
             reinterpret_cast<CDMWideVineBuffer*>(decryptedBuffer)->gstMemory());
-    } else {
-        GST_ERROR("Decryption failed for buffer with caps %" GST_PTR_FORMAT, caps);
     }
 
     if (adtsHeaderAdded)
