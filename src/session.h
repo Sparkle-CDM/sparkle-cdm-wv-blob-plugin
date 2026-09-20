@@ -78,6 +78,8 @@ public:
 
     Decoder* decoder() { return m_decoder; }
 
+    const char* id() const { return _sessionId.c_str(); }
+
 private:
     optional<std::vector<Key>> m_changedKeys;
     std::string _sessionId;

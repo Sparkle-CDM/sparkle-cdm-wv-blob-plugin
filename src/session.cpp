@@ -67,7 +67,7 @@ KeyStatus WVCDMSession::status(std::span<const uint8_t> keyId)
 
     for (auto& item : *changedKeys)
         if (item.keyId.size() == keyId.size() && !memcmp(keyId.data(), item.keyId.data(), keyId.size_bytes())) {
-            GST_INFO("Key status: %d", item.status);
+            GST_INFO_ID(id(), "Key status: %d", item.status);
             return item.status;
         }
 
@@ -83,7 +83,7 @@ uint32_t WVCDMSession::hasKeyId(std::span<const uint8_t> keyId)
 
     for (auto& item : *changedKeys)
         if (item.keyId.size() == keyId.size() && !memcmp(keyId.data(), item.keyId.data(), keyId.size_bytes())) {
-            GST_INFO("Key status: %d", item.status);
+            GST_INFO_ID(id(), "Key status: %d", item.status);
             return 1;
         }
 
@@ -95,7 +95,7 @@ OpenCDMError WVCDMSession::load()
     TRACE_MARKER;
     cdm::SessionType sessionType = sessionTypeFromLicenseType(licenseType());
     uint32_t promiseId = WideVineState::singleton().generateNewPromise();
-    GST_INFO("Loading session with promise %u", promiseId);
+    GST_INFO_ID(id(), "Loading session with promise %u", promiseId);
 
     auto callback = [&](auto cdm) {
         cdm->LoadSession(promiseId, sessionType, _sessionId.data(),
@@ -118,7 +118,7 @@ OpenCDMError WVCDMSession::update(std::span<const uint8_t> message)
 
     uint32_t promiseId = WideVineState::singleton().generateNewPromise();
 
-    GST_INFO("Session update with promise %u", promiseId);
+    GST_INFO_ID(id(), "Session update with promise %u", promiseId);
     auto callback = [&](auto cdm) {
         cdm->UpdateSession(promiseId, _sessionId.c_str(), _sessionId.length(),
             message.data(), message.size());
@@ -139,7 +139,7 @@ OpenCDMError WVCDMSession::remove()
     TRACE_MARKER;
 
     uint32_t promiseId = WideVineState::singleton().generateNewPromise();
-    GST_INFO("Removing session with promise %u", promiseId);
+    GST_INFO_ID(id(), "Removing session with promise %u", promiseId);
 
     auto callback = [&](auto cdm) {
         cdm->RemoveSession(promiseId, _sessionId.data(), _sessionId.length());
@@ -162,7 +162,7 @@ OpenCDMError WVCDMSession::close()
 
     auto callback = [&](auto cdm) {
         uint32_t promiseId = WideVineState::singleton().generateNewPromise();
-        GST_INFO("Closing session with promise %u", promiseId);
+        GST_INFO_ID(id(), "Closing session with promise %u", promiseId);
         cdm->CloseSession(promiseId, _sessionId.data(),
             _sessionId.length());
     };
@@ -223,8 +223,7 @@ void WVCDMSession::processMessage(cdm::MessageType& messageType,
         g_assert_not_reached();
         return;
     }
-    GST_INFO("Message type : %s", type);
-    GST_INFO("Session ID   : %s", _sessionId.c_str());
+    GST_INFO_ID(id(), "Message type : %s", type);
 
     g_autofree gchar* typ = g_strdup_printf("%u:Type:", webkitCDMMessageType);
     GString* payload = g_string_new_len(typ, 7);
@@ -239,15 +238,15 @@ void WVCDMSession::keysChanged(bool hasAdditionalUsableKey,
     const cdm::KeyInformation* keysInfo,
     uint32_t keysInfoCount)
 {
-    GST_INFO("Has additional usable key: %d", hasAdditionalUsableKey);
-    GST_DEBUG("%u keys received", keysInfoCount);
+    GST_INFO_ID(id(), "Has additional usable key: %d", hasAdditionalUsableKey);
+    GST_DEBUG_ID(id(), "%u keys received", keysInfoCount);
 
     auto& keymap = WideVineState::singleton().keys();
     auto& keyVector = keymap[_sessionId];
 
     for (uint32_t i = 0; i < keysInfoCount; i++) {
         const cdm::KeyInformation info = keysInfo[i];
-        GST_MEMDUMP("Key ID", info.key_id, info.key_id_size);
+        GST_MEMDUMP_ID(id(), "Key ID", info.key_id, info.key_id_size);
 
         KeyStatus status;
         switch (info.status) {
@@ -286,10 +285,10 @@ void WVCDMSession::keysChanged(bool hasAdditionalUsableKey,
             // In case a Key for this key ID doesn't exist yet, append the new one to
             // keyVector.
             keyVector.push_back(key);
-            GST_INFO("Caching Key ID %u with status %s", i,
+            GST_INFO_ID(id(), "Caching Key ID %u with status %s", i,
                 cdm_key_status(info.status));
         } else {
-            GST_INFO("New status for Key ID %u: %s", i, cdm_key_status(info.status));
+            GST_INFO_ID(id(), "New status for Key ID %u: %s", i, cdm_key_status(info.status));
             it->status = status;
         }
     }
