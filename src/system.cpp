@@ -142,9 +142,10 @@ G_MODULE_EXPORT const gchar* g_module_check_init(GModule* self)
     loadLibrary(&error);
     if (error) {
         g_printerr("Unable to initialize blob. Error message: %s\n", error->message);
+        g_clear_error(&error);
+    } else {
+        GST_TRACE("CDM blob loaded");
     }
-
-    g_clear_error(&error);
     return g_module_error();
 }
 
