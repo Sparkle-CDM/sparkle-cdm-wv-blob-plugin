@@ -540,6 +540,10 @@ cdm::Status Decoder::decrypt(GstCaps* caps, GstBuffer* keyIDBuffer, GstBuffer* i
     cdm::Status decryptionResult = cdm::Status::kDecryptError;
 
     m_cdm = cdmForKey(keyIDBuffer);
+    if (!hasValidCDM(m_cdm)) {
+        GST_ERROR("Missing CDM");
+        return decryptionResult;
+    }
 
     if (!caps) {
         auto* meta = sprkl_gst_buffer_get_caps_meta(buffer);
@@ -550,29 +554,28 @@ cdm::Status Decoder::decrypt(GstCaps* caps, GstBuffer* keyIDBuffer, GstBuffer* i
     CDMWideVineDecryptedBlock decryptedBlock;
     auto* bufferHolder = new InputBufferHolder(caps, keyIDBuffer, ivBuffer, buffer,
         subSampleCount, subSamplesBuffer);
-    if (hasValidCDM(m_cdm)) {
-        const cdm::InputBuffer_2* encryptedBuffer = bufferHolder->inputBuffer2();
-        if (!encryptedBuffer) {
-            GST_WARNING_ID(bufferHolder->id(), "Invalid encrypted buffer");
-            delete bufferHolder;
-            return decryptionResult;
-        }
-
-        auto callback = [&](auto cdm) {
-            GST_TRACE_ID(bufferHolder->id(), "Decrypting input buffer");
-            decryptionResult = cdm->Decrypt(*encryptedBuffer, &decryptedBlock);
-        };
-
-        // clang-format off
-        switchOnCDM(m_cdm, [] {}, [&](auto cdm10) {
-          GST_TRACE_ID(bufferHolder->id(), "Decrypting input buffer with cdm10 %p", cdm10);
-          callback(cdm10);
-        }, [&](auto cdm11) {
-          GST_TRACE_ID(bufferHolder->id(), "Decrypting input buffer with cdm11 %p", cdm11);
-          callback(cdm11);
-        });
-        // clang-format on
+    const cdm::InputBuffer_2* encryptedBuffer = bufferHolder->inputBuffer2();
+    if (!encryptedBuffer) {
+        GST_WARNING_ID(bufferHolder->id(), "Invalid encrypted buffer");
+        delete bufferHolder;
+        return decryptionResult;
     }
+
+    auto callback = [&](auto cdm) {
+        GST_TRACE_ID(bufferHolder->id(), "Decrypting input buffer");
+        decryptionResult = cdm->Decrypt(*encryptedBuffer, &decryptedBlock);
+    };
+
+    // clang-format off
+    switchOnCDM(m_cdm, [] {}, [&](auto cdm10) {
+        GST_TRACE_ID(bufferHolder->id(), "Decrypting input buffer with cdm10 %p", cdm10);
+        callback(cdm10);
+    }, [&](auto cdm11) {
+        GST_TRACE_ID(bufferHolder->id(), "Decrypting input buffer with cdm11 %p", cdm11);
+        callback(cdm11);
+    });
+    // clang-format on
+
     bool adtsHeaderAdded = bufferHolder->adtsHeaderAdded();
 
     GST_TRACE_ID(bufferHolder->id(), "Decryption result: %s", cdm_status(decryptionResult));
