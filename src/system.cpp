@@ -335,6 +335,7 @@ SparkleCDMSystem* sprkl_cdm_create_system(const char keySystem[])
 
     bool allowDistinctiveIdentifier = true;
     bool allowPersistentState = true;
+    bool useHardwareSecureCodecs = false;
 
     auto system = new WVCDMSystem;
     auto* cdm11 = static_cast<cdm::ContentDecryptionModule_11*>(
@@ -343,7 +344,7 @@ SparkleCDMSystem* sprkl_cdm_create_system(const char keySystem[])
         GST_INFO("cdm11: %p", cdm11);
         system->setCDM(cdm11);
         cdm11->Initialize(allowDistinctiveIdentifier, allowPersistentState,
-            false);
+            useHardwareSecureCodecs);
     } else {
         auto* cdm10 = static_cast<cdm::ContentDecryptionModule_10*>(
             createCdmFunc(10, "com.widevine.alpha", 18, GetCdmHost, system));
@@ -354,7 +355,7 @@ SparkleCDMSystem* sprkl_cdm_create_system(const char keySystem[])
         GST_INFO("cdm10: %p", cdm10);
         system->setCDM(cdm10);
         cdm10->Initialize(allowDistinctiveIdentifier, allowPersistentState,
-            false);
+            useHardwareSecureCodecs);
     }
     return static_cast<SparkleCDMSystem*>(system);
 }
