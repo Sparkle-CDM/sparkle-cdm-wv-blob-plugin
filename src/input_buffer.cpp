@@ -278,6 +278,7 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
         GST_TRACE_ID(id(), "CBCS input buffer, crypt_byte_block: %u, skip_byte_block: %u", m_inputBuffer2.pattern.crypt_byte_block, m_inputBuffer2.pattern.skip_byte_block);
     }
 
+    m_isValid = true;
     m_inputBuffer2.data = m_bufferMap.data;
     m_inputBuffer2.data_size = m_bufferMap.size;
     m_inputBuffer2.key_id = m_keyIDMap.data;

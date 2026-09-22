@@ -36,12 +36,19 @@ public:
         unsigned subSampleCount, GstBuffer* subSamplesBuffer);
     ~InputBufferHolder();
 
+    InputBufferHolder(const InputBufferHolder&) = delete;
+    InputBufferHolder& operator=(const InputBufferHolder&) = delete;
+    InputBufferHolder(InputBufferHolder&&) = delete;
+    InputBufferHolder& operator=(InputBufferHolder&&) = delete;
+
     const cdm::InputBuffer_2* inputBuffer2() const { return &m_inputBuffer2; }
 
     bool adtsHeaderAdded() const { return m_adtsHeaderAdded; }
     static void removeADTSHeader(GstBuffer*);
 
     const char* id() const { return m_id.c_str(); }
+
+    bool isValid() const { return m_isValid; }
 
 private:
     GstBuffer* prependADTSHeaders(GstBuffer*, GstCaps*);
@@ -53,6 +60,7 @@ private:
     GstBuffer* m_keyID{ nullptr };
     GstBuffer* m_iv{ nullptr };
 
+    bool m_isValid { false };
     bool m_isAAC{ false };
     bool m_adtsHeaderAdded{ false };
 
