@@ -258,15 +258,13 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
             sampleIndex++;
         }
         m_inputBuffer2.num_subsamples = subSampleCount;
-    } else {
-        if (m_isAAC) {
-            m_subSamples = g_new0(cdm::SubsampleEntry, 1);
-            m_subSamples[0].clear_bytes = ADTS_HEADERS_LENGTH;
-            m_subSamples[0].cipher_bytes = m_bufferMap.size - ADTS_HEADERS_LENGTH;
-            GST_TRACE_ID(id(), "AAC sample: %" G_GUINT32_FORMAT " clear bytes, %" G_GUINT32_FORMAT " encrypted bytes",
-                m_subSamples[0].clear_bytes, m_subSamples[0].cipher_bytes);
-            m_inputBuffer2.num_subsamples = 1;
-        }
+    } else if (m_isAAC) {
+        m_subSamples = g_new0(cdm::SubsampleEntry, 1);
+        m_subSamples[0].clear_bytes = ADTS_HEADERS_LENGTH;
+        m_subSamples[0].cipher_bytes = m_bufferMap.size - ADTS_HEADERS_LENGTH;
+        GST_TRACE_ID(id(), "AAC sample: %" G_GUINT32_FORMAT " clear bytes, %" G_GUINT32_FORMAT " encrypted bytes",
+                     m_subSamples[0].clear_bytes, m_subSamples[0].cipher_bytes);
+        m_inputBuffer2.num_subsamples = 1;
     }
 
     m_inputBuffer2.encryption_scheme = encryptionScheme;
