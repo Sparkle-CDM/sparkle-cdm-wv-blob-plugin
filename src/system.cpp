@@ -286,11 +286,19 @@ OpenCDMError opencdm_is_type_supported(const char keySystem[],
     if (!mimeType)
         return ERROR_NONE;
 
+    gchar* codecs = nullptr;
     gchar* codecs_idx = g_strrstr(mimeType, "codecs=\"");
-    if (!codecs_idx)
+    if (codecs_idx) {
+        codecs = codecs_idx + 8;
+    } else {
+        codecs_idx = g_strrstr(mimeType, "codecs=");
+        if (codecs_idx)
+            codecs = codecs_idx + 7;
+    }
+
+    if (!codecs)
         return ERROR_NONE;
 
-    gchar* codecs = codecs_idx + 8;
     GST_DEBUG("Checking codecs string %s", codecs);
 
     static std::array<const char*, 8> allowed_codecs{ "avc1", "vp8", "vp08", "vp9", "vp09", "mp4a", "opus", "av01" };
