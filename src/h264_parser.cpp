@@ -52,10 +52,11 @@ GstBuffer* H264Parser::convertCodecDataToAnnexB(GstBuffer* codecData)
     unsigned off;
     GstH264NalUnit nalu;
     GstH264ParserResult result;
-    GstByteWriter* writer = gst_byte_writer_new();
+    GstByteWriter writer;
 
-    if (!gst_byte_writer_put_data(writer, s_annexBDelimiter, 4)) {
-        gst_byte_writer_free(writer);
+    gst_byte_writer_init(&writer);
+
+    if (!gst_byte_writer_put_data(&writer, s_annexBDelimiter, 4)) {
         return gst_buffer_ref(codecData);
     }
 
@@ -75,7 +76,7 @@ GstBuffer* H264Parser::convertCodecDataToAnnexB(GstBuffer* codecData)
         }
 
         gst_h264_parser_parse_nal(m_nalParser, &nalu);
-        if (!gst_byte_writer_put_data(writer, data + nalu.offset, nalu.size)) {
+        if (!gst_byte_writer_put_data(&writer, data + nalu.offset, nalu.size)) {
             error = true;
             break;
         }
@@ -95,11 +96,11 @@ GstBuffer* H264Parser::convertCodecDataToAnnexB(GstBuffer* codecData)
             }
 
             gst_h264_parser_parse_nal(m_nalParser, &nalu);
-            if (!gst_byte_writer_put_data(writer, s_annexBDelimiter, 4)) {
+            if (!gst_byte_writer_put_data(&writer, s_annexBDelimiter, 4)) {
                 error = true;
                 break;
             }
-            if (!gst_byte_writer_put_data(writer, data + nalu.offset, nalu.size)) {
+            if (!gst_byte_writer_put_data(&writer, data + nalu.offset, nalu.size)) {
                 error = true;
                 break;
             }
@@ -110,10 +111,9 @@ GstBuffer* H264Parser::convertCodecDataToAnnexB(GstBuffer* codecData)
     gst_buffer_unmap(codecData, &mapInfo);
 
     if (error) {
-        gst_byte_writer_free(writer);
         return gst_buffer_ref(codecData);
     } else
-        return gst_byte_writer_free_and_get_buffer(writer);
+        return gst_byte_writer_reset_and_get_buffer(&writer);
 }
 
 GstBuffer* H264Parser::convertToAnnexB(GstBuffer* buffer, GstCaps* caps)
@@ -124,28 +124,28 @@ GstBuffer* H264Parser::convertToAnnexB(GstBuffer* buffer, GstCaps* caps)
         return gst_buffer_ref(buffer);
 
     bool error = false;
-    GstByteWriter* writer = gst_byte_writer_new();
+    GstByteWriter writer;
     GstBuffer* codecData;
     gsize headerSize = 0;
     guint8 nalLengthSize = 4;
+
+    gst_byte_writer_init(&writer);
     if (gst_structure_get(structure, "codec_data", GST_TYPE_BUFFER, &codecData,
             nullptr)) {
         GstBuffer* extraData = convertCodecDataToAnnexB(codecData);
         headerSize = gst_buffer_get_size(extraData);
-        if (!gst_byte_writer_put_buffer(writer, extraData, 0, headerSize))
+        if (!gst_byte_writer_put_buffer(&writer, extraData, 0, headerSize))
             error = true;
 
         gst_buffer_unref(extraData);
     }
 
     if (error) {
-        gst_byte_writer_free(writer);
         return gst_buffer_ref(buffer);
     }
 
     GstMapInfo mapInfo = GST_MAP_INFO_INIT;
     if (!gst_buffer_map(buffer, &mapInfo, GST_MAP_READ)) {
-        gst_byte_writer_free(writer);
         return gst_buffer_ref(buffer);
     }
 
@@ -164,12 +164,12 @@ GstBuffer* H264Parser::convertToAnnexB(GstBuffer* buffer, GstCaps* caps)
         GST_TRACE(
             "New iteration, size: %u, offset: %u, sc_offset: %u, header_bytes: %u",
             nalu.size, nalu.offset, nalu.sc_offset, nalu.header_bytes);
-        if (!gst_byte_writer_put_data(writer, s_annexBDelimiter, 4)) {
+        if (!gst_byte_writer_put_data(&writer, s_annexBDelimiter, 4)) {
             error = true;
             break;
         }
         copied += 4;
-        if (!gst_byte_writer_put_data(writer, mapInfo.data + nalu.offset,
+        if (!gst_byte_writer_put_data(&writer, mapInfo.data + nalu.offset,
                 nalu.size)) {
             error = true;
             break;
@@ -183,7 +183,6 @@ GstBuffer* H264Parser::convertToAnnexB(GstBuffer* buffer, GstCaps* caps)
     gst_buffer_unmap(buffer, &mapInfo);
 
     if (error) {
-        gst_byte_writer_free(writer);
         return gst_buffer_ref(buffer);
     }
 
@@ -194,7 +193,7 @@ GstBuffer* H264Parser::convertToAnnexB(GstBuffer* buffer, GstCaps* caps)
     GstStructure* meta = gst_structure_copy(protectionMeta->info);
     gst_structure_set(meta, "codec-data-size", G_TYPE_INT, headerSize, nullptr);
 
-    GstBuffer* annexBBuffer = gst_byte_writer_free_and_get_buffer(writer);
+    GstBuffer* annexBBuffer = gst_byte_writer_reset_and_get_buffer(&writer);
     gst_buffer_add_protection_meta(annexBBuffer, meta);
     GST_BUFFER_PTS(annexBBuffer) = GST_BUFFER_PTS(buffer);
     GST_BUFFER_DTS(annexBBuffer) = GST_BUFFER_DTS(buffer);
