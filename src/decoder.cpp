@@ -547,8 +547,6 @@ cdm::Status Decoder::decrypt(GstCaps* caps, GstBuffer* keyIDBuffer, GstBuffer* i
             caps = meta->caps;
     }
 
-    GST_TRACE("Input caps: %" GST_PTR_FORMAT, caps);
-
     CDMWideVineDecryptedBlock decryptedBlock;
     auto* bufferHolder = new InputBufferHolder(caps, keyIDBuffer, ivBuffer, buffer,
         subSampleCount, subSamplesBuffer);
