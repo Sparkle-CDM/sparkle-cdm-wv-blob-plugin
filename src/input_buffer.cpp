@@ -224,7 +224,8 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
             return;
         }
 
-        GstByteReader* reader = gst_byte_reader_new(m_subSamplesBufferMap.data,
+        GstByteReader reader;
+        gst_byte_reader_init(&reader, m_subSamplesBufferMap.data,
             m_subSamplesBufferMap.size);
         unsigned position = 0;
         unsigned sampleIndex = 0;
@@ -234,8 +235,8 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
             guint32 nBytesEncrypted = 0;
 
             if (sampleIndex < subSampleCount) {
-                if (!gst_byte_reader_get_uint16_be(reader, &nBytesClear) || !gst_byte_reader_get_uint32_be(reader, &nBytesEncrypted)) {
-                    gst_byte_reader_free(reader);
+                if (!gst_byte_reader_get_uint16_be(&reader, &nBytesClear) || !gst_byte_reader_get_uint32_be(&reader, &nBytesEncrypted)) {
+                    GST_ERROR_ID(id(), "Invalid sub-sample detected, aborting decryption");
                     return;
                 }
 
@@ -256,7 +257,6 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
             position += nBytesClear + nBytesEncrypted;
             sampleIndex++;
         }
-        gst_byte_reader_free(reader);
         m_inputBuffer2.num_subsamples = subSampleCount;
     } else {
         if (m_isAAC) {
