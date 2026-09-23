@@ -301,7 +301,7 @@ OpenCDMError opencdm_is_type_supported(const char keySystem[],
 
     GST_DEBUG("Checking codecs string %s", codecs);
 
-    static std::array<const char*, 8> allowed_codecs{ "avc1", "vp8", "vp08", "vp9", "vp09", "mp4a", "opus", "av01" };
+    static std::array<const char*, 9> allowed_codecs{ "avc1", "vp8", "vp08", "vp9", "vp09", "mp4a", "opus", "av01", "ec-3" };
     bool has_supported_codec = false;
     for (const auto& allowed_codec : allowed_codecs) {
         if (g_str_has_prefix(codecs, allowed_codec)) {
