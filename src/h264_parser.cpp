@@ -183,6 +183,7 @@ GstBuffer* H264Parser::convertToAnnexB(GstBuffer* buffer, GstCaps* caps)
     gst_buffer_unmap(buffer, &mapInfo);
 
     if (error) {
+        gst_byte_writer_reset(&writer);
         return gst_buffer_ref(buffer);
     }
 

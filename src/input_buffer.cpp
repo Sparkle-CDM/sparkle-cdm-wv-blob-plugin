@@ -46,7 +46,7 @@ static bool hasADTSHeader(GstBuffer* buffer)
 
 GstBuffer* InputBufferHolder::prependADTSHeaders(GstBuffer* inputBuffer, GstCaps* caps)
 {
-    GstBuffer* result = gst_buffer_copy(inputBuffer);
+    GstBuffer* result = gst_buffer_make_writable(inputBuffer);
 
     if (hasADTSHeader(inputBuffer)) {
         GST_DEBUG_ID(id(), "ADTS header found. Not adding a new one");
@@ -163,14 +163,12 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
     GST_TRACE_ID(id(), "Encrypted buffer: %" GST_PTR_FORMAT, buffer);
 
     GstBuffer* inputBuffer = buffer;
-    g_autoptr(GstBuffer) transformedBuffer = nullptr;
 
     if (!g_strcmp0(mediaType, "audio/mpeg")) {
         int mpegVersion = 0;
         if (gst_structure_get_int(structure, "mpegversion", &mpegVersion) && mpegVersion == 4) {
             m_isAAC = true;
-            transformedBuffer = prependADTSHeaders(buffer, caps);
-            inputBuffer = reinterpret_cast<GstBuffer*>(g_steal_pointer(&transformedBuffer));
+            inputBuffer = prependADTSHeaders(buffer, caps);
         }
     }
 
@@ -193,13 +191,11 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
     GstProtectionMeta* protectionMeta = reinterpret_cast<GstProtectionMeta*>(
         gst_buffer_get_protection_meta(buffer));
     GST_TRACE_ID(id(), "Protection meta: %" GST_PTR_FORMAT, protectionMeta->info);
+
     gint headerSize = 0;
     gst_structure_get_int(protectionMeta->info, "codec-data-size", &headerSize);
-    if (headerSize) {
-        GST_TRACE_ID(id(), "Header size: %d", headerSize);
-        m_buffer = gst_buffer_ref(inputBuffer);
-    } else
-        m_buffer = m_isAAC ? inputBuffer : gst_buffer_ref(inputBuffer);
+
+    m_buffer = m_isAAC ? inputBuffer : gst_buffer_ref(inputBuffer);
 
     unsigned cryptByteBlock = 0;
     unsigned skipByteBlock = 0;

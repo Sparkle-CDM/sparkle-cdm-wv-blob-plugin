@@ -430,13 +430,13 @@ cdm::Status Decoder::decryptAndDecodeFrame(GstCaps* caps, GstBuffer* keyIDBuffer
         }
     }
 
-    GstBuffer* inputBuffer = buffer;
-    g_autoptr(GstBuffer) transformedBuffer = nullptr;
+    GstBuffer* inputBuffer;
     const gchar* mediaType = gst_structure_get_string(structure, "original-media-type");
 
     if (!g_strcmp0(mediaType, "video/x-h264")) {
-        transformedBuffer = m_h264Parser.convertToAnnexB(buffer, caps);
-        inputBuffer = reinterpret_cast<GstBuffer*>(g_steal_pointer(&transformedBuffer));
+        inputBuffer = m_h264Parser.convertToAnnexB(buffer, caps);
+    } else {
+        inputBuffer = gst_buffer_ref(buffer);
     }
 
     decryptionResult = cdm::Status::kDecodeError;
@@ -467,6 +467,7 @@ cdm::Status Decoder::decryptAndDecodeFrame(GstCaps* caps, GstBuffer* keyIDBuffer
         // clang-format on
 
         GST_TRACE_ID(bufferHolder.id(), "Decryption result: %s", cdm_status(decryptionResult));
+        gst_buffer_unref(inputBuffer);
     }
 
     CDMWideVineVideoFrame firstFrame;
