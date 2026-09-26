@@ -192,7 +192,7 @@ void WVHost::OnExpirationChange(const char* sessionIdData,
     uint32_t sessionIdSize,
     cdm::Time newExpiryTime)
 {
-    TRACE_MARKER;
+    GST_TRACE("newExpiryTime: %f", static_cast<double>(newExpiryTime));
     if (!newExpiryTime)
         return;
 
