@@ -441,20 +441,33 @@ cdm::Status Decoder::decryptAndDecodeFrame(GstCaps* caps, GstBuffer* keyIDBuffer
 
     decryptionResult = cdm::Status::kDecodeError;
 
-    auto callback = [&](auto cdm) {
+    {
         InputBufferHolder bufferHolder(caps, keyIDBuffer, ivBuffer, inputBuffer, subSampleCount,
             subSamplesBuffer);
-        const cdm::InputBuffer_2* encryptedBuffer = bufferHolder.inputBuffer2();
-        decryptionResult = cdm->DecryptAndDecodeFrame(*encryptedBuffer, &videoFrame);
-    };
+        if (!bufferHolder.isValid()) {
+            GST_WARNING_ID(bufferHolder.id(), "Invalid encrypted buffer");
+            return decryptionResult;
+        }
 
-    // clang-format off
-    switchOnCDM(m_cdm, [] {}, [&](auto cdm10) {
-      callback(cdm10);
-    }, [&](auto cdm11) {
-      callback(cdm11);
-    });
-    // clang-format on
+        const cdm::InputBuffer_2* encryptedBuffer = bufferHolder.inputBuffer2();
+
+        auto callback = [&](auto cdm) {
+            GST_TRACE_ID(bufferHolder.id(), "Decrypting input buffer");
+            decryptionResult = cdm->DecryptAndDecodeFrame(*encryptedBuffer, &videoFrame);
+        };
+
+        // clang-format off
+        switchOnCDM(m_cdm, [] {}, [&](auto cdm10) {
+            GST_TRACE_ID(bufferHolder.id(), "Decrypting input buffer with cdm10 %p", cdm10);
+            callback(cdm10);
+        }, [&](auto cdm11) {
+            GST_TRACE_ID(bufferHolder.id(), "Decrypting input buffer with cdm11 %p", cdm11);
+            callback(cdm11);
+        });
+        // clang-format on
+
+        GST_TRACE_ID(bufferHolder.id(), "Decryption result: %s", cdm_status(decryptionResult));
+    }
 
     CDMWideVineVideoFrame firstFrame;
     bool remove = false;
