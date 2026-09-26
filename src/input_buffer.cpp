@@ -139,11 +139,19 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
     }
 
     static std::atomic<uint64_t> s_id;
+    static std::atomic<uint64_t> s_audioId;
+    static std::atomic<uint64_t> s_videoId;
 
     std::ostringstream sstream;
     if (mediaType) {
         auto tokens = g_strsplit(mediaType, "/", 2);
-        sstream << tokens[0] << "-inputbuf-" << s_id.fetch_add(1);
+        uint64_t id;
+        if (g_str_equal(tokens[0], "audio"))
+            id = s_audioId.fetch_add(1);
+        else
+            id = s_videoId.fetch_add(1);
+
+        sstream << tokens[0] << "-inputbuf-" << id;
         g_strfreev(tokens);
     } else {
         sstream << "inputbuf-" << s_id.fetch_add(1);
