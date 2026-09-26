@@ -189,9 +189,7 @@ InputBufferHolder::InputBufferHolder(GstCaps* caps, GstBuffer* keyID, GstBuffer*
     gst_structure_get_int(protectionMeta->info, "codec-data-size", &headerSize);
     if (headerSize) {
         GST_TRACE_ID(id(), "Header size: %d", headerSize);
-        m_buffer = gst_buffer_make_writable(inputBuffer);
-        gst_buffer_remove_meta(m_buffer,
-            reinterpret_cast<GstMeta*>(protectionMeta));
+        m_buffer = gst_buffer_ref(inputBuffer);
     } else
         m_buffer = m_isAAC ? inputBuffer : gst_buffer_ref(inputBuffer);
 
