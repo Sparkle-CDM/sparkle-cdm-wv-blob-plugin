@@ -335,6 +335,11 @@ static GstFlowReturn transformInPlace(GstBaseTransform* base,
         GST_DEBUG_OBJECT(self, "CDM now available with address %p", self->decoder);
     }
 
+    if (!self->decoder) {
+        GST_ERROR_OBJECT(self, "CDM not available");
+        return GST_FLOW_NOT_SUPPORTED;
+    }
+
     cdm::Status result;
 
     // FIXME: decryptAndDecode audio doesn't work properly.
