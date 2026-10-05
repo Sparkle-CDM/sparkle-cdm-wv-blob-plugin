@@ -46,7 +46,7 @@ static bool hasADTSHeader(GstBuffer* buffer)
 
 GstBuffer* InputBufferHolder::prependADTSHeaders(GstBuffer* inputBuffer, GstCaps* caps)
 {
-    GstBuffer* result = gst_buffer_make_writable(inputBuffer);
+    GstBuffer* result = gst_buffer_copy(inputBuffer);
 
     if (hasADTSHeader(inputBuffer)) {
         GST_DEBUG_ID(id(), "ADTS header found. Not adding a new one");
