@@ -338,6 +338,8 @@ bool Decoder::ensureVideoDecoderInitialized(const GstStructure* structure, cdm::
     }
 
     auto callback = [&](auto cdm) {
+        GST_TRACE("Initializing video decoder on CDM %p", cdm);
+        cdm->ResetDecoder(cdm::StreamType::kStreamTypeVideo);
         status = cdm->InitializeVideoDecoder(videoDecoderConfig);
         GST_INFO("Video decoder init result: %s", cdm_status(status));
         m_videoDecoderInitStatus = status;
