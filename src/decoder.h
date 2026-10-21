@@ -78,4 +78,5 @@ private:
     cdm::Status m_audioDecoderInitStatus;
     cdm::Status m_videoDecoderInitStatus;
     H264Parser m_h264Parser;
+    bool m_decoderWasReset { false };
 };

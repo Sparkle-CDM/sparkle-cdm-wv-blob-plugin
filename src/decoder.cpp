@@ -78,7 +78,7 @@ static ContentDecryptionModule cdmForKey(GstBuffer* keyIDBuffer)
 
 void Decoder::resetDecoder(const char* mediaType)
 {
-    if (!m_prerolled)
+    if (!m_prerolled || m_decoderWasReset)
         return;
 
     if (!g_str_has_prefix(mediaType, "audio") && !g_str_has_prefix(mediaType, "video"))
@@ -102,6 +102,7 @@ void Decoder::resetDecoder(const char* mediaType)
 
     auto callback = [&](auto cdm) {
         cdm->ResetDecoder(streamType);
+        m_decoderWasReset = true;
     };
 
     // clang-format off
@@ -360,6 +361,8 @@ cdm::Status Decoder::decryptAndDecode(GstCaps* caps, GstBuffer* keyIDBuffer,
 {
     GstStructure* structure = gst_caps_get_structure(caps, 0);
     const char* mediaType = gst_structure_get_name(structure);
+
+    m_decoderWasReset = false;
 
     if (g_str_has_prefix(mediaType, "audio"))
         return decryptAndDecodeSamples(caps, keyIDBuffer, ivBuffer, buffer,
