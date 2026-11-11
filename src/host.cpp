@@ -56,7 +56,7 @@ WVHost::~WVHost()
 
 cdm::Buffer* WVHost::Allocate(uint32_t capacity)
 {
-    return m_buffer ? m_buffer : new CDMWideVineBuffer(capacity);
+    return new CDMWideVineBuffer(capacity);
 }
 
 struct TimerCallbackData {

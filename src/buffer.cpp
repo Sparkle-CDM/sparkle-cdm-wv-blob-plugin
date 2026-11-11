@@ -26,15 +26,31 @@
 #include "buffer.h"
 
 #include <gst/gst.h>
+#if GST_CHECK_VERSION(1, 28, 0)
+#include <gst/allocators/gstudmabufallocator.h>
+#endif
 
 #include "common.h"
 
+#define UDMABUF_ALIGNMENT_MASK (256 - 1)
+
 CDMWideVineBuffer::CDMWideVineBuffer(unsigned long size)
 {
-    // FIXME: use GST_MEMORY_FLAG_ZERO_PREFIXED | GST_MEMORY_FLAG_ZERO_PADDED ?
-    m_memory = gst_allocator_alloc(nullptr, size, nullptr);
+  GstAllocator* allocator = nullptr;
+#if 0 // GST_CHECK_VERSION(1, 28, 0)
+  allocator = gst_udmabuf_allocator_get();
+#endif
+  GstAllocationParams params;
+  gst_allocation_params_init(&params);
+  if (allocator) {
+      params.align |= UDMABUF_ALIGNMENT_MASK;
+  }
+  // FIXME: use GST_MEMORY_FLAG_ZERO_PREFIXED | GST_MEMORY_FLAG_ZERO_PADDED ?
+    m_memory = gst_allocator_alloc(allocator, size, &params);
     m_mapped = false;
     m_mapInfo = GST_MAP_INFO_INIT;
+
+    gst_clear_object(&allocator);
 }
 
 CDMWideVineBuffer::~CDMWideVineBuffer()

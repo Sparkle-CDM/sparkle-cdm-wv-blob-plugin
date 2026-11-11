@@ -29,13 +29,16 @@
 #include <gmodule.h>
 
 #include "buffer.h"
-#include "decryptor.h"
-#include "decryptor_decoder.h"
 #include "fileio.h"
 #include "session.h"
 
 #include <gst/base/gstbytereader.h>
 #include <gst/base/gstbytewriter.h>
+#include <gst/video/video.h>
+
+#if GST_CHECK_VERSION(1, 28, 0)
+#include <gst/allocators/gstudmabufallocator.h>
+#endif
 
 GST_DEBUG_CATEGORY(sparkle_debug_category);
 #define GST_CAT_DEFAULT sparkle_debug_category
@@ -91,13 +94,6 @@ static void loadLibrary(GError** error)
 
     GST_DEBUG_CATEGORY_INIT(sparkle_debug_category, "sprklwvblob", 0,
         "Sparkle-CDM Widevine blob");
-
-    if (g_str_has_suffix(g_get_prgname(), "WebProcess")) {
-        gst_element_register(nullptr, "sprklwvblobdecryptor", GST_RANK_PRIMARY + 399,
-            SPKL_TYPE_BLOB_DECRYPTOR);
-        gst_element_register(nullptr, "sprklwvblobdecryptordec", GST_RANK_PRIMARY + 400,
-            SPKL_TYPE_BLOB_DECRYPTOR_DECODER);
-    }
 
     g_mutex_init(&s_mutex);
 
@@ -314,6 +310,52 @@ OpenCDMError opencdm_is_type_supported(const char keySystem[],
         GST_DEBUG("Codec not supported");
         return ERROR_KEYSYSTEM_NOT_SUPPORTED;
     }
+    return ERROR_NONE;
+}
+
+OpenCDMError sprkl_cdm_set_decrypted_format(SparkleCDMSystem*, const GstCaps* caps, GstCaps** result)
+{
+    GstStructure* structure = gst_structure_copy(gst_caps_get_structure(caps, 0));
+    const gchar* mediaType = gst_structure_get_string(structure, "original-media-type");
+    if (!mediaType) {
+        gst_structure_free(structure);
+        return ERROR_FAIL;
+    }
+
+    if (!g_str_has_prefix(mediaType, "video/")) {
+        gst_structure_free(structure);
+        return ERROR_FAIL;
+    }
+
+    if (!result) {
+        GST_ERROR("Invalid GstCaps output pointer");
+        gst_structure_free(structure);
+        return ERROR_FAIL;
+    }
+
+    gst_structure_set_name(structure, "video/x-raw");
+
+    GstCapsFeatures* features = nullptr;
+#if 0 // GST_CHECK_VERSION(1, 28, 0)
+    if (GstAllocator* allocator = gst_udmabuf_allocator_get()) {
+        uint64_t modifier;
+        if (uint32_t drmFormat = gst_video_dma_drm_format_from_gst_format(GST_VIDEO_FORMAT_I420, &modifier)) {
+            g_autofree gchar* formatString = gst_video_dma_drm_fourcc_to_string(drmFormat, modifier);
+            gst_structure_set(structure, "format", G_TYPE_STRING, "DMA_DRM", "drm-format", G_TYPE_STRING, formatString, nullptr);
+            features = gst_caps_features_from_string("memory:DMABuf");
+        }
+        gst_clear_object(&allocator);
+    }
+#endif
+
+    if (!features)
+        gst_structure_set(structure, "format", G_TYPE_STRING, "I420", nullptr);
+
+    // Remove codec-specific fields.
+    gst_structure_remove_fields(structure, "profile", "bit-depth-luma", "bit-depth-chroma", "chroma-format", "chroma-site", nullptr);
+    gst_structure_remove_fields(structure, "base-profile", "codec_data", "stream-format", "alignment", "level", nullptr);
+
+    *result = gst_caps_new_full(structure, nullptr);
     return ERROR_NONE;
 }
 

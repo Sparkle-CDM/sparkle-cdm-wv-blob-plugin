@@ -40,14 +40,7 @@
 class Decoder {
 public:
     Decoder() = default;
-    ~Decoder() = default;
-
-    GstStructure* preferredFormat(GstStructure*, cdm::EncryptionScheme);
-    bool ensureAudioDecoderInitialized(const GstStructure*, cdm::EncryptionScheme);
-    bool ensureVideoDecoderInitialized(const GstStructure*, cdm::EncryptionScheme);
-    void resetDecoder(const char* mediaType);
-
-    bool provisioned(GstBuffer* keyIDBuffer) const;
+    ~Decoder();
 
     cdm::Status decrypt(GstCaps*, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer,
         GstBuffer* buffer, unsigned subSampleCount,
@@ -57,6 +50,9 @@ public:
         GstBuffer* subSamplesBuffer);
 
 private:
+    void initialize(GstStructure*, cdm::EncryptionScheme);
+    bool ensureAudioDecoderInitialized(const GstStructure*, cdm::EncryptionScheme);
+    bool ensureVideoDecoderInitialized(const GstStructure*, cdm::EncryptionScheme);
     cdm::Status decryptAndDecodeSamples(GstCaps* caps, GstBuffer* keyIDBuffer,
         GstBuffer* ivBuffer, GstBuffer* buffer,
         unsigned subSampleCount,
@@ -65,6 +61,8 @@ private:
         GstBuffer* ivBuffer, GstBuffer* buffer,
         unsigned subSampleCount,
         GstBuffer* subSamplesBuffer);
+
+    void resetDecoder(cdm::StreamType);
 
     ContentDecryptionModule m_cdm;
     bool m_prerolled;

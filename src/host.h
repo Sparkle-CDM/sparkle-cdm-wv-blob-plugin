@@ -159,7 +159,6 @@ public:
 private:
 
     WVCDMSystem* m_system{ nullptr };
-    cdm::Buffer* m_buffer{ nullptr };
     optional<uint32_t> m_outputProtectionMask;
     uint16_t m_timerId{ 0 };
 };

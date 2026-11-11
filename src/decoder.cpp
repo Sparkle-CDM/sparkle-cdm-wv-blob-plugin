@@ -76,21 +76,20 @@ static ContentDecryptionModule cdmForKey(GstBuffer* keyIDBuffer)
     return result;
 }
 
-void Decoder::resetDecoder(const char* mediaType)
+Decoder::~Decoder()
+{
+    resetDecoder(cdm::StreamType::kStreamTypeVideo);
+}
+
+void Decoder::resetDecoder(cdm::StreamType streamType)
 {
     if (!m_prerolled || m_decoderWasReset)
         return;
 
-    if (!g_str_has_prefix(mediaType, "audio") && !g_str_has_prefix(mediaType, "video"))
-        return;
-
-    GST_INFO("Resetting decoder");
-
-    cdm::StreamType streamType;
-    if (g_str_has_prefix(mediaType, "audio")) {
-        streamType = cdm::StreamType::kStreamTypeAudio;
+    if (streamType == cdm::StreamType::kStreamTypeAudio) {
+        GST_INFO("Resetting audio decoder");
     } else {
-        streamType = cdm::StreamType::kStreamTypeVideo;
+        GST_INFO("Resetting video decoder");
         GST_INFO("Flushing %zu video frames", m_videoFrames.size());
         while (!m_videoFrames.empty()) {
             auto& frame = m_videoFrames.back();
@@ -114,9 +113,9 @@ void Decoder::resetDecoder(const char* mediaType)
     // clang-format on
 }
 
-GstStructure* Decoder::preferredFormat(GstStructure* structure, cdm::EncryptionScheme encryptionScheme)
+void Decoder::initialize(GstStructure* structure, cdm::EncryptionScheme encryptionScheme)
 {
-    const char* mediaType = gst_structure_get_name(structure);
+    const char* mediaType = gst_structure_get_string(structure, "original-media-type");
     GST_INFO("Caps: %" GST_PTR_FORMAT, structure);
 
 #if 0
@@ -142,36 +141,18 @@ GstStructure* Decoder::preferredFormat(GstStructure* structure, cdm::EncryptionS
         if ((m_videoSize.width != width) || (m_videoSize.height != height)) {
             m_videoSize.width = width;
             m_videoSize.height = height;
-            resetDecoder(mediaType);
+            resetDecoder(cdm::StreamType::kStreamTypeVideo);
             m_videoDecoderInitStatus = cdm::Status::kDecodeError;
         }
-        if (ensureVideoDecoderInitialized(structure, encryptionScheme)) {
-            GstStructure* result = gst_structure_new(
-                "video/x-raw", "format", G_TYPE_STRING, "I420", "width", G_TYPE_INT,
-                width, "height", G_TYPE_INT, height, nullptr);
-            if (framerateNumerator)
-                gst_structure_set(result, "framerate", GST_TYPE_FRACTION,
-                    framerateNumerator, framerateDenumerator, nullptr);
-            if (parDenumerator)
-                gst_structure_set(result, "pixel-aspect-ratio", GST_TYPE_FRACTION,
-                    parNumerator, parDenumerator, nullptr);
-            return result;
+        if (!ensureVideoDecoderInitialized(structure, encryptionScheme)) {
+          GST_WARNING("Failed to initialize video decoder");
         }
-#if 0
-    } else {
-      if (ensureAudioDecoderInitialized(structure)) {
-        int channels, rate;
-        gst_structure_get(structure, "channels", G_TYPE_INT, &channels,
-                          "rate", G_TYPE_INT, &rate, nullptr);
-        return gst_structure_new("audio/x-raw", "layout", G_TYPE_STRING,
-                                 "interleaved",
-                                 "channels", G_TYPE_INT, channels, "rate", G_TYPE_INT, rate,
-                                 "format", G_TYPE_STRING, "F32LE", nullptr);
-      }
-#endif
     }
-
-    return nullptr;
+#if 0
+    else if (!ensureAudioDecoderInitialized(structure)) {
+      GST_WARNING("Failed to initialize audio decoder");
+    }
+#endif
 }
 
 bool Decoder::ensureAudioDecoderInitialized(const GstStructure* structure, cdm::EncryptionScheme encryptionScheme)
@@ -238,7 +219,7 @@ bool Decoder::ensureVideoDecoderInitialized(const GstStructure* structure, cdm::
 
     cdm::Status status;
 
-    const char* mediaType = gst_structure_get_name(structure);
+    const char* mediaType = gst_structure_get_string(structure, "original-media-type");
     if (!strcmp(mediaType, "video/x-h264")) {
         videoDecoderConfig.codec = cdm::VideoCodec::kCodecH264;
 
@@ -362,12 +343,12 @@ cdm::Status Decoder::decryptAndDecode(GstCaps* caps, GstBuffer* keyIDBuffer,
     GstBuffer* subSamplesBuffer)
 {
     GstStructure* structure = gst_caps_get_structure(caps, 0);
-    const char* mediaType = gst_structure_get_name(structure);
+    const char* mediaType = gst_structure_get_string(structure, "original-media-type");
 
     m_decoderWasReset = false;
 
     if (g_str_has_prefix(mediaType, "audio"))
-        return decryptAndDecodeSamples(caps, keyIDBuffer, ivBuffer, buffer,
+        return decrypt(caps, keyIDBuffer, ivBuffer, buffer,
             subSampleCount, subSamplesBuffer);
     else
         return decryptAndDecodeFrame(caps, keyIDBuffer, ivBuffer, buffer,
@@ -421,17 +402,22 @@ cdm::Status Decoder::decryptAndDecodeFrame(GstCaps* caps, GstBuffer* keyIDBuffer
     GstClockTime fakePTS = m_lastKnownPTS + duration;
     CDMWideVineVideoFrame videoFrame;
     GstStructure* structure = gst_caps_get_structure(caps, 0);
-    int width, height;
-    if (gst_structure_get(structure, "width", G_TYPE_INT, &width, "height",
-            G_TYPE_INT, &height, nullptr)) {
-        if ((width != m_videoSize.width) || (height != m_videoSize.height)) {
-            GST_INFO("Dumping old frame with size: %dx%d (config: %dx%d)", width,
-                height, m_videoSize.width, m_videoSize.height);
-            videoFrame.makeItBlack(cdm::Size{ width, height }, fakePTS);
-            videoFrame.updateGstBuffer(buffer);
-            m_lastKnownPTS = GST_BUFFER_PTS(buffer);
-            m_buffer = nullptr;
-            return decryptionResult;
+
+    auto encryptionScheme = cdm::EncryptionScheme::kCenc;
+    const gchar* cipher_mode = gst_structure_get_string(structure, "cipher-mode");
+    if (!g_strcmp0(cipher_mode, "cbcs")) {
+        encryptionScheme = cdm::EncryptionScheme::kCbcs;
+    }
+    if (!m_videoSize.width && !m_videoSize.height) {
+        initialize(structure, encryptionScheme);
+    } else {
+        int width, height;
+        if (gst_structure_get(structure, "width", G_TYPE_INT, &width, "height",
+                G_TYPE_INT, &height, nullptr)) {
+            if ((width != m_videoSize.width) || (height != m_videoSize.height)) {
+                m_videoDecoderInitStatus = cdm::Status::kDecodeError;
+                initialize(structure, encryptionScheme);
+            }
         }
     }
 
@@ -547,6 +533,10 @@ cdm::Status Decoder::decryptAndDecodeFrame(GstCaps* caps, GstBuffer* keyIDBuffer
         frame.FrameBuffer()->Destroy();
         m_videoFrames.erase(m_videoFrames.begin());
     }
+
+    if (decryptionResult == cdm::Status::kNeedMoreData)
+        decryptionResult = cdm::Status::kSuccess;
+
     return decryptionResult;
 }
 
@@ -611,22 +601,4 @@ cdm::Status Decoder::decrypt(GstCaps* caps, GstBuffer* keyIDBuffer, GstBuffer* i
         InputBufferHolder::removeADTSHeader(buffer);
 
     return decryptionResult;
-}
-
-bool Decoder::provisioned(GstBuffer* keyIDBuffer) const
-{
-    bool result = false;
-    const auto& keymap = WideVineState::singleton().keys();
-
-    for (const auto& [_, keyVector] : keymap) {
-        auto it2 = std::find_if(keyVector.begin(), keyVector.end(),
-            [&](const Key& containedKey) {
-                return !gst_buffer_memcmp(keyIDBuffer, 0, containedKey.keyId.data(), containedKey.keyId.size()) && (containedKey.status == Usable || containedKey.status == OutputRestricted);
-            });
-        if (it2 != keyVector.end()) {
-            result = true;
-            break;
-        }
-    }
-    return result;
 }

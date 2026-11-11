@@ -15,8 +15,6 @@ the_files = [
   'common.cpp',
   'decoded_frame.cpp',
   'decoder.cpp',
-  'decryptor.cpp',
-  'decryptor_decoder.cpp',
   'fileio.cpp',
   'h264_parser.cpp',
   'host.cpp',
@@ -37,6 +35,7 @@ thunder_dep = dependency('thunder')
 
 dependencies = [
   dependency('gmodule-2.0'),
+  dependency('gstreamer-allocators-1.0'),
   dependency('gstreamer-audio-1.0'),
   dependency('gstreamer-base-1.0'),
   dependency('gstreamer-codecparsers-1.0'),
