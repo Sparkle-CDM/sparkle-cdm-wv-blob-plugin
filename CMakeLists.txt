@@ -7,6 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED True)
 find_package(PkgConfig)
 pkg_check_modules(GMODULE REQUIRED gmodule-2.0)
 pkg_check_modules(GST REQUIRED gstreamer-1.0)
+pkg_check_modules(GST_ALLOCATORS REQUIRED gstreamer-allocators-1.0)
 pkg_check_modules(GST_BASE REQUIRED gstreamer-base-1.0)
 pkg_check_modules(GST_AUDIO REQUIRED gstreamer-audio-1.0)
 pkg_check_modules(GST_VIDEO REQUIRED gstreamer-video-1.0)
@@ -48,6 +49,7 @@ add_dependencies(sparkle-cdm-widevine-blob chromium-cdm)
 target_include_directories(sparkle-cdm-widevine-blob PUBLIC
   ${GMODULE_INCLUDE_DIRS}
   ${GST_INCLUDE_DIRS}
+  ${GST_ALLOCATORS_INCLUDE_DIRS}
   ${GST_BASE_INCLUDE_DIRS}
   ${GST_AUDIO_INCLUDE_DIRS}
   ${GST_VIDEO_INCLUDE_DIRS}
@@ -60,6 +62,7 @@ target_include_directories(sparkle-cdm-widevine-blob PUBLIC
 target_link_libraries(sparkle-cdm-widevine-blob
   ${GMODULE_LIBRARIES}
   ${GST_LIBRARIES}
+  ${GST_ALLOCATORS_LIBRARIES}
   ${GST_BASE_LIBRARIES}
   ${GST_AUDIO_LIBRARIES}
   ${GST_VIDEO_LIBRARIES}
