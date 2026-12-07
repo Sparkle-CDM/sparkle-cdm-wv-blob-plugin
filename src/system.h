@@ -72,12 +72,7 @@ class WVCDMSession;
 
 class WVCDMSystem : public SparkleCDMSystem {
 public:
-    WVCDMSystem();
-    virtual ~WVCDMSystem();
-    WVCDMSystem(const WVCDMSystem&) = default;
-    WVCDMSystem(WVCDMSystem&&) = default;
-    WVCDMSystem& operator=(WVCDMSystem&&) = default;
-    WVCDMSystem& operator=(const WVCDMSystem&) = default;
+    ~WVCDMSystem();
 
     template<class CDM>
     void setCDM(CDM* cdm)

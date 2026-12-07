@@ -204,11 +204,6 @@ WVCDMSession* WVCDMSystem::getSessionForPromiseID(uint32_t promiseId)
     return session;
 }
 
-WVCDMSystem::WVCDMSystem()
-{
-    GST_INFO("Initialized Widevine CDM: %p", this);
-}
-
 WVCDMSystem::~WVCDMSystem()
 {
     auto destroyCDM = [](auto cdm) {
