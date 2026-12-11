@@ -43,39 +43,6 @@
 
 #define GST_CAT_DEFAULT sparkle_debug_category
 
-static ContentDecryptionModule cdmForKey(GstBuffer* keyIDBuffer)
-{
-    ContentDecryptionModule result;
-    auto& state = WideVineState::singleton();
-    const auto& keymap = state.keys();
-
-    if (keyIDBuffer) {
-        GstMapInfo mapInfo = GST_MAP_INFO_INIT;
-        gst_buffer_map(keyIDBuffer, &mapInfo, GST_MAP_READ);
-        for (auto& it : keymap) {
-            auto& keyVector = it.second;
-            auto it2 = std::find_if(keyVector.begin(), keyVector.end(),
-                [&mapInfo](const Key& containedKey) {
-                    return containedKey.keyId.size() == mapInfo.size && !memcmp(containedKey.keyId.data(), mapInfo.data, containedKey.keyId.size_bytes());
-                });
-            if (it2 != keyVector.end()) {
-                result = it2->cdm;
-                break;
-            }
-        }
-        gst_buffer_unmap(keyIDBuffer, &mapInfo);
-    } else {
-        if (keymap.empty())
-            return state.cdm();
-
-        const auto& item = keymap.begin();
-        auto& keyVector = item->second;
-        const auto& key = keyVector.begin();
-        result = key->cdm;
-    }
-    return result;
-}
-
 Decoder::~Decoder()
 {
     resetDecoder(cdm::StreamType::kStreamTypeVideo);
@@ -126,8 +93,7 @@ void Decoder::initialize(GstStructure* structure, cdm::EncryptionScheme encrypti
         mediaType = "audio/mp4";
     }
 #endif
-    if (!hasValidCDM(m_cdm))
-        m_cdm = cdmForKey(nullptr);
+    g_assert (hasValidCDM(m_cdm));
 
     if (g_str_has_prefix(mediaType, "video")) {
         int width, height, framerateNumerator, framerateDenumerator;
@@ -546,7 +512,6 @@ cdm::Status Decoder::decrypt(GstCaps* caps, GstBuffer* keyIDBuffer, GstBuffer* i
 {
     cdm::Status decryptionResult = cdm::Status::kDecryptError;
 
-    m_cdm = cdmForKey(keyIDBuffer);
     if (!hasValidCDM(m_cdm)) {
         GST_ERROR("Missing CDM");
         return decryptionResult;

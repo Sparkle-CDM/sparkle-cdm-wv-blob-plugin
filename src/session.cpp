@@ -33,7 +33,7 @@
 
 using namespace std;
 
-WVCDMSession::WVCDMSession(const char initDataType[],
+WVCDMSession::WVCDMSession(const ContentDecryptionModule& cdm, const char initDataType[],
     const LicenseType licenseType,
     std::span<const uint8_t> CDMData,
     OpenCDMSessionCallbacks* callbacks,
@@ -41,11 +41,12 @@ WVCDMSession::WVCDMSession(const char initDataType[],
     : _sessionId()
     , _callbacks(callbacks)
     , _userData(userData)
+    , m_cdm(cdm)
     , m_licenseType(licenseType)
 {
     UNUSED_PARAM(initDataType);
     UNUSED_PARAM(CDMData);
-    m_decoder = new Decoder;
+    m_decoder = new Decoder(m_cdm);
 }
 
 WVCDMSession::~WVCDMSession()
@@ -275,7 +276,7 @@ void WVCDMSession::keysChanged(bool hasAdditionalUsableKey,
             g_assert_not_reached();
             return;
         }
-        Key key{ status, { info.key_id, info.key_id_size }, m_cdm };
+        Key key{ status, { info.key_id, info.key_id_size } };
 
         auto it = find_if(keyVector.begin(), keyVector.end(),
             [&info](const Key& containedKey) {

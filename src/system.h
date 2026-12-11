@@ -43,7 +43,6 @@
 struct Key {
     KeyStatus status;
     std::span<const uint8_t> keyId;
-    ContentDecryptionModule cdm;
 };
 
 class WideVineState {
@@ -55,17 +54,10 @@ public:
     KeyStore& keys() { return m_keys; }
     uint32_t generateNewPromise() { return m_currentPromiseId++; }
 
-    const ContentDecryptionModule& cdm() { return m_cdm; }
-    void setCDM(ContentDecryptionModule& cdm) { m_cdm = cdm; }
-    void clearCDM()
-    {
-        m_cdm = nullptr;
-    }
 private:
     WideVineState();
     KeyStore m_keys;
     std::atomic<uint32_t> m_currentPromiseId;
-    ContentDecryptionModule m_cdm;
 };
 
 class WVCDMSession;
@@ -78,8 +70,6 @@ public:
     void setCDM(CDM* cdm)
     {
         m_cdm = new CDMWrapper<CDM>(cdm);
-        auto& state = WideVineState::singleton();
-        state.setCDM(m_cdm);
     }
 
     void destroyCDM();

@@ -217,7 +217,6 @@ WVCDMSystem::~WVCDMSystem()
       destroyCDM(cdm11);
     });
     // clang-format on
-    WideVineState::singleton().clearCDM();
 }
 
 void* WVCDMSystem::selectHost(int hostInterfaceVersion)
@@ -551,7 +550,7 @@ OpenCDMError WVCDMSystem::constructSession(const LicenseType licenseType,
         return ERROR_FAIL;
     }
 
-    auto session = new WVCDMSession(initDataType, licenseType,
+    auto session = new WVCDMSession(m_cdm, initDataType, licenseType,
         CDMData, callbacks,
         userData);
 
@@ -585,8 +584,6 @@ OpenCDMError WVCDMSystem::constructSession(const LicenseType licenseType,
             cdm, initDataType, promiseId);
         cdm->CreateSessionAndGenerateRequest(promiseId, sessionType, cdmInitDataType, mapInfo.data, mapInfo.size);
     };
-
-    session->setCDM(m_cdm);
 
     // clang-format off
     switchOnCDM(m_cdm, [] {}, [&](auto cdm10) {

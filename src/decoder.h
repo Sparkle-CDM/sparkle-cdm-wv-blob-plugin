@@ -39,7 +39,9 @@
 
 class Decoder {
 public:
-    Decoder() = default;
+    Decoder(const ContentDecryptionModule& cdm)
+      : m_cdm(cdm)
+    { }
     ~Decoder();
 
     cdm::Status decrypt(GstCaps*, GstBuffer* keyIDBuffer, GstBuffer* ivBuffer,

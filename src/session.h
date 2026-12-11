@@ -34,7 +34,7 @@
 
 class WVCDMSession final : public SparkleCDMSession {
 public:
-    WVCDMSession(const char initDataType[],
+    WVCDMSession(const ContentDecryptionModule&, const char initDataType[],
         const LicenseType licenseType,
                  std::span<const uint8_t> CDMData,
             OpenCDMSessionCallbacks* callbacks,
@@ -60,8 +60,6 @@ public:
         GstBuffer* IV, GstBuffer* keyID, uint32_t initWithLast15) final;
     OpenCDMError decryptBuffer(GstBuffer* buffer, GstCaps* caps, GstBuffer* subSamples,
         const uint32_t subSampleCount, GstBuffer* IV, GstBuffer* keyID) final;
-
-    void setCDM(const ContentDecryptionModule& cdm) { m_cdm = cdm; }
 
     LicenseType licenseType() const { return m_licenseType; }
 
