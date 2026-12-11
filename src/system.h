@@ -72,7 +72,7 @@ class WVCDMSession;
 
 class WVCDMSystem : public SparkleCDMSystem {
 public:
-    ~WVCDMSystem();
+    virtual ~WVCDMSystem();
 
     template<class CDM>
     void setCDM(CDM* cdm)
