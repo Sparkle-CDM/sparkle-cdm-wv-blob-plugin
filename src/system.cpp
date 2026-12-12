@@ -37,6 +37,8 @@
 #include <gst/base/gstbytereader.h>
 #include <gst/base/gstbytewriter.h>
 
+#include <cstdlib>
+
 GST_DEBUG_CATEGORY(sparkle_debug_category);
 #define GST_CAT_DEFAULT sparkle_debug_category
 
@@ -92,13 +94,6 @@ static void loadLibrary(GError** error)
     GST_DEBUG_CATEGORY_INIT(sparkle_debug_category, "sprklwvblob", 0,
         "Sparkle-CDM Widevine blob");
 
-    if (g_str_has_suffix(g_get_prgname(), "WebProcess")) {
-        gst_element_register(nullptr, "sprklwvblobdecryptor", GST_RANK_PRIMARY + 399,
-            SPKL_TYPE_BLOB_DECRYPTOR);
-        gst_element_register(nullptr, "sprklwvblobdecryptordec", GST_RANK_PRIMARY + 400,
-            SPKL_TYPE_BLOB_DECRYPTOR_DECODER);
-    }
-
     g_mutex_init(&s_mutex);
 
     g_autofree gchar* path;
@@ -120,6 +115,7 @@ static void loadLibrary(GError** error)
             (gpointer*)&initCdmFunction)) {
         if (error)
             g_set_error(error, G_FILE_ERROR, G_FILE_ERROR_INVAL, "Widevine CDM init function not found: %s", g_module_error());
+        g_clear_pointer(&s_library, g_module_close);
         return;
     }
 
@@ -136,17 +132,31 @@ GModule* library()
 extern "C" {
 G_MODULE_EXPORT const gchar* g_module_check_init(GModule* self)
 {
-    UNUSED_PARAM(self);
     GError* error = nullptr;
 
     loadLibrary(&error);
     if (error) {
         g_printerr("Unable to initialize blob. Error message: %s\n", error->message);
         g_clear_error(&error);
-    } else {
-        GST_TRACE("CDM blob loaded");
+        return "Widevine CDM could not be loaded";
     }
-    return g_module_error();
+
+    GST_TRACE("CDM blob loaded");
+
+    if (g_str_has_suffix(g_get_prgname(), "WebProcess")) {
+        gst_element_register(nullptr, "sprklwvblobdecryptor", GST_RANK_PRIMARY + 399,
+            SPKL_TYPE_BLOB_DECRYPTOR);
+        gst_element_register(nullptr, "sprklwvblobdecryptordec", GST_RANK_PRIMARY + 400,
+            SPKL_TYPE_BLOB_DECRYPTOR_DECODER);
+
+        // The registered GTypes point into this module, so it must never be
+        // unloaded. A resident module never gets g_module_unload() called, so
+        // deinitialize the CDM at process exit instead.
+        g_module_make_resident(self);
+        atexit(closeLibrary);
+    }
+
+    return nullptr;
 }
 
 G_MODULE_EXPORT void g_module_unload(GModule* self)
